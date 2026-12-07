@@ -1419,6 +1419,12 @@ body.embed-mode #home-gear{top:10px;right:12px;}
   <path d="M16 10h2v-2h-2l0 2" />
   <path d="M6 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
   <path d="M10 5.5h4l-2 -2.5l-2 2.5" /></svg> <span data-i18n="dp.connUSB">USB 연결</span></button>
+      <button class="btn btn-secondary" onclick="connectDotTunesFromMenu()"><svg class="tbi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5z" />
+  <path d="M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5z" />
+  <path d="M3 21l2.5 -2.5" />
+  <path d="M18.5 5.5l2.5 -2.5" />
+  <path d="M10 11l-2 2" />
+  <path d="M13 14l-2 2" /></svg> <span data-i18n="dp.connDT">Dot Tunes로 연결</span></button>
       <button class="btn btn-danger btn-sm" id="btn-dotpad-disconnect" onclick="disconnectDotPad()" style="display:none"><span data-i18n="dp.disconnect">연결 해제</span></button>
     </div>
     <button class="btn btn-ghost btn-sm" onclick="closeDotPadMenu()"><span data-i18n="common.close">닫기</span></button>
@@ -1464,6 +1470,7 @@ body.embed-mode #home-gear{top:10px;right:12px;}
 
 <script type="module">
 import { DotPadSDK, DotPadScanner, KeyCodes, DataCodes, DisplayMode } from './dotpad-sdk/DotPadSDK-3.0.0.js';
+import { openDotTunes, shouldAutoProbe as dtShouldAutoProbe } from './dotpad-sdk/dot-tunes-link.js';
 
 // ============================================================
 // ACCESSIBILITY HELPERS
@@ -1503,6 +1510,9 @@ const I18N = {
   'dp.connBLE':     { ko: 'BLE 연결', en: 'Connect BLE' },
   'dp.connUSB':     { ko: 'USB 연결', en: 'Connect USB' },
   'dp.disconnect':  { ko: '연결 해제', en: 'Disconnect' },
+  'dp.connDT':      { ko: 'Dot Tunes로 연결', en: 'Connect via Dot Tunes' },
+  'dp.dtWaiting':   { ko: 'Dot Pad 기다리는 중 (Dot Tunes)', en: 'Waiting for Dot Pad (Dot Tunes)' },
+  'dp.dtMenuOn':    { ko: 'Dot Tunes로 연결됨 ✅', en: 'Connected via Dot Tunes ✅' },
   'dp.menuTitle':   { ko: 'Dot Pad 연결', en: 'Connect Dot Pad' },
   'common.close':   { ko: '닫기', en: 'Close' },
   'setup.human':    { ko: '사람', en: 'Human' },
@@ -1638,6 +1648,10 @@ const I18N = {
   'nt.bleFailSec':  { ko: '보안 오류: HTTPS 또는 localhost에서 실행해주세요.', en: 'Security error: please run on HTTPS or localhost.' },
   'nt.bleFail':     { ko: 'BLE 연결 실패: ', en: 'BLE connection failed: ' },
   'nt.dpDisconnected':{ ko: 'Dot Pad 연결 해제됨', en: 'Dot Pad disconnected' },
+  'nt.dtConnected': { ko: 'Dot Tunes로 Dot Pad 연결됨!', en: 'Dot Pad connected via Dot Tunes!' },
+  'nt.dtWaiting':   { ko: 'Dot Pad 연결이 잠시 끊겼습니다. 다시 연결되기를 기다리는 중...', en: 'Dot Pad dropped. Waiting for it to reconnect...' },
+  'nt.dtNotFound':  { ko: 'Dot Tunes를 찾지 못했습니다. Dot Tunes가 실행 중이고 Dot Pad가 연결되어 있는지 확인해주세요.', en: 'Dot Tunes not found. Make sure Dot Tunes is running with a Dot Pad connected.' },
+  'nt.dtActive':    { ko: '지금은 Dot Tunes로 연결되어 있습니다.', en: 'Currently connected via Dot Tunes.' },
   'nt.dpAutoBle':   { ko: 'Dot Pad 자동 연결 중...', en: 'Auto-connecting to DotPad...' },
   'nt.dpAutoUsb':   { ko: 'Dot Pad USB 자동 연결 중...', en: 'Auto-connecting to DotPad (USB)...' },
   'nt.selectCard':  { ko: '카드를 먼저 선택하세요', en: 'Please select a card first' },
@@ -1896,6 +1910,78 @@ function renderDotpadKeySettings() {
   `<button class="btn btn-ghost dpkey-reset" onclick="resetDotpadKeys()">${LANG === 'en' ? 'Reset defaults' : '기본값 복원'}</button>`;
 }
 
+// ============================================================
+// DOT TUNES 연동 — Dot Tunes(http://127.0.0.1:8291)가 있으면 그쪽으로 닷패드를 쓰고,
+// 없으면 기존처럼 SDK로 직접 연결한다. 두 방식은 섞지 않는다. (공용: dotpad-sdk/dot-tunes-link.js)
+// ============================================================
+let dtLink = null;      // openDotTunes() 결과 { devices, label, send, allUp, allDown, status, close }
+let dtProbing = false;
+let dtUserOff = false;  // 이번 세션에서 사용자가 직접 연결 해제함
+
+// 화면 출력 창구 — Dot Tunes 연결 중이면 /send, 아니면 SDK
+const pad = {
+  displayGraphicData(hex) { if (dtLink) dtLink.send(hex, null); else sdk.displayGraphicData(hex); },
+  displayTextData(hex)    { if (dtLink) dtLink.send(null, hex); else sdk.displayTextData(hex); },
+  displayAllUp()   { if (dtLink) dtLink.allUp(); else sdk.displayAllUp(); },
+  displayAllDown() { if (dtLink) dtLink.allDown(); else sdk.displayAllDown(); },
+  disconnect()     { if (dtLink) window.disconnectDotPad(); else sdk.disconnect(); },
+};
+
+function dtApplyDevices(devs) {
+  if (!dtLink) return;
+  const was = dotpadConnected;
+  if (devs && devs.length) {
+    dotpadConnected = true;
+    dotpadDevice = null;
+    updateDotPadStatusUI(true, 'Dot Tunes · ' + (devs[0].alias || devs[0].name));
+    if (!was) {
+      notify(t('nt.dtConnected'), 'success');
+      setTimeout(() => {
+        try {
+          pad.displayAllDown();
+          setTimeout(() => { if (G.phase === 'playing') renderDotPad(); }, 300);
+        } catch (e) {}
+      }, 200);
+    }
+  } else {
+    // 닷패드가 잠시 빠짐 — 연결은 유지하고 기다린다 (Dot Tunes가 다시 붙인다)
+    dotpadConnected = false;
+    updateDotPadStatusUI(false, t('dp.dtWaiting'));
+    if (was) notify(t('nt.dtWaiting'), 'info');
+  }
+}
+
+async function connectDotTunes({ silent = true } = {}) {
+  if (dtLink) return true;
+  if (dtProbing) return false;
+  dtProbing = true;
+  try {
+    const link = await openDotTunes({
+      onKey: (keyCode) => { if (dtLink) handleDotPadKey(keyCode); },
+      onDevices: dtApplyDevices,
+    });
+    if (!link) { if (!silent) notify(t('nt.dtNotFound'), 'info'); return false; }
+    // 그 사이 SDK 직접 연결이 잡혔으면 섞지 않는다
+    if (sdk.getConnectedDevices().length) { link.close(); return false; }
+    dtLink = link;
+    dtApplyDevices(link.devices);
+    return true;
+  } finally { dtProbing = false; }
+}
+
+function closeDotTunes() {
+  if (dtLink) { try { dtLink.close(); } catch (e) {} }
+  dtLink = null;
+}
+
+window.connectDotTunesFromMenu = async function() {
+  dtUserOff = false;
+  if (dtLink) { notify(t('nt.dtActive'), 'info'); closeDotPadMenu(); return; }
+  if (sdk.getConnectedDevices().length) { try { sdk.disconnect(); } catch (e) {} }
+  const ok = await connectDotTunes({ silent: false });
+  if (ok) closeDotPadMenu();
+};
+
 sdk.setCallBack(
   (device, code, data) => {
     if (code === DataCodes.Connected) {
@@ -1906,7 +1992,7 @@ sdk.setCallBack(
       // 연결 직후 전체 화면 초기화 후 게임 상태 출력
       setTimeout(() => {
         try {
-          sdk.displayAllDown(); // 모든 핀 내리기
+          pad.displayAllDown(); // 모든 핀 내리기
           setTimeout(() => {
             if (G.phase === 'playing') renderDotPad();
           }, 300);
@@ -1925,6 +2011,7 @@ sdk.setCallBack(
 );
 
 window.connectDotPad = async function(method = 'ble') {
+  if (dtLink) { notify(t('nt.dtActive'), 'info'); return; } // Dot Tunes와 섞지 않는다
   if (method === 'usb') {
     // USB 연결
     if (!navigator.serial) {
@@ -1996,7 +2083,7 @@ window.connectDotPad = async function(method = 'ble') {
   }
 };
 
-function updateDotPadStatusUI(connected) {
+function updateDotPadStatusUI(connected, label) {
   const homeDpBtn = document.getElementById('home-dotpad');
   if (homeDpBtn) homeDpBtn.classList.toggle('dp-connected', connected);
   ['dotpad-dot','dotpad-dot-game','dotpad-dot-set'].forEach(id => {
@@ -2006,6 +2093,7 @@ function updateDotPadStatusUI(connected) {
   ['dotpad-status-text','dotpad-status-text-set'].forEach(id => {
     const el = document.getElementById(id);
     if (el) { el.textContent = connected ? t('dp.connected') : t('dp.notConnected'); el.setAttribute('data-i18n', connected ? 'dp.connected' : 'dp.notConnected'); }
+    if (el && label) { el.textContent = label; el.removeAttribute('data-i18n'); }
   });
   // Update disconnect button visibility in menu
   const discBtn = document.getElementById('btn-dotpad-disconnect');
@@ -2014,7 +2102,15 @@ function updateDotPadStatusUI(connected) {
 
 window.showDotPadMenu = function() {
   const st = document.getElementById('dotpad-menu-status');
-  if (st) st.textContent = dotpadConnected ? t('game.dpMenuOn') : t('game.dpMenuOff');
+  if (st) st.textContent = dtLink
+    ? (dotpadConnected ? t('dp.dtMenuOn') : t('dp.dtWaiting'))
+    : (dotpadConnected ? t('game.dpMenuOn') : t('game.dpMenuOff'));
+  // 직접 연결이 없으면 Dot Tunes가 있는지 먼저 조용히 확인 — 있으면 기기 고르기 없이 바로 연결
+  if (!dtLink && !dotpadConnected && !dtUserOff) {
+    connectDotTunes({ silent: true }).then(ok => {
+      if (ok && st) st.textContent = dotpadConnected ? t('dp.dtMenuOn') : t('dp.dtWaiting');
+    });
+  }
   window._dotpadMenuReturn = document.activeElement;
   document.getElementById('dotpad-menu-overlay').classList.add('active');
   requestAnimationFrame(() => {
@@ -2029,7 +2125,8 @@ window.closeDotPadMenu = function() {
 };
 
 window.disconnectDotPad = function() {
-  sdk.disconnect();
+  if (dtLink) { closeDotTunes(); dtUserOff = true; }
+  else sdk.disconnect();
   dotpadConnected = false;
   dotpadDevice = null;
   updateDotPadStatusUI(false);
@@ -2039,6 +2136,7 @@ window.disconnectDotPad = function() {
 
 // 새로고침 후 자동 재연결 (이전에 허가한 기기)
 async function tryAutoReconnect() {
+  if (dtLink) return;
   const DOTPAD_PREFIXES = ['DotPad', 'KM2-', 'KM3-', 'DPK', 'DMI'];
   const isDotPad = name => name && DOTPAD_PREFIXES.some(p => name.startsWith(p));
 
@@ -2068,7 +2166,11 @@ async function tryAutoReconnect() {
 }
 
 // 페이지 로드 후 1초 뒤 자동 재연결 시도
-setTimeout(tryAutoReconnect, 1000);
+// Dot Tunes가 있으면 그쪽으로, 없으면 기존 직접 재연결
+setTimeout(async () => {
+  if (dtShouldAutoProbe() && await connectDotTunes({ silent: true })) return;
+  tryAutoReconnect();
+}, 1000);
 
 // ============================================================
 // BRAILLE ENCODING (English Grade 1, Number Mode)
@@ -2244,14 +2346,14 @@ function renderDotPadBraille() {
     if (me.type === 'human' && me.hand.length > 0) {
       if (dotpadCardIndex >= 0) {
         const idx = Math.min(dotpadCardIndex, me.hand.length - 1);
-        sdk.displayTextData(cardToBraille(me.hand[idx]));
+        pad.displayTextData(cardToBraille(me.hand[idx]));
       } else if (G.lastPlayedCard) {
-        sdk.displayTextData(cardToBraille(G.lastPlayedCard));
+        pad.displayTextData(cardToBraille(G.lastPlayedCard));
       } else {
-        sdk.displayTextData(totalToBraille(G.total));
+        pad.displayTextData(totalToBraille(G.total));
       }
     } else {
-      sdk.displayTextData(totalToBraille(G.total));
+      pad.displayTextData(totalToBraille(G.total));
     }
   } catch (e) { console.warn('Dot Pad braille error:', e); }
 }
@@ -2260,7 +2362,7 @@ function renderDotPad() {
   if (!dotpadConnected) return;
   if (winAnimTimer) return; // WIN 애니메이션 중에는 덮어쓰지 않음
   try {
-    sdk.displayGraphicData(buildGraphicData(G, true));
+    pad.displayGraphicData(buildGraphicData(G, true));
     renderDotPadBraille();
   } catch (e) { console.warn('Dot Pad render error:', e); }
 }
@@ -2275,9 +2377,9 @@ async function triggerPenaltyPulse(thenCallback) {
   const UP_MS = 80;
   const DOWN_MS = 60;
   for (let i = 0; i < PULSE_COUNT; i++) {
-    try { sdk.displayAllUp(); } catch(e) {}
+    try { pad.displayAllUp(); } catch(e) {}
     await new Promise(r => setTimeout(r, UP_MS));
-    try { sdk.displayAllDown(); } catch(e) {}
+    try { pad.displayAllDown(); } catch(e) {}
     await new Promise(r => setTimeout(r, DOWN_MS));
   }
   if (thenCallback) thenCallback();
@@ -2286,7 +2388,7 @@ async function triggerPenaltyPulse(thenCallback) {
 function triggerBlink3(nextChipPlayerIdx = -1) {
   cancelBlink();
   if (!dotpadConnected) return;
-  try { sdk.displayGraphicData(buildGraphicData(G, true)); } catch(e) {}
+  try { pad.displayGraphicData(buildGraphicData(G, true)); } catch(e) {}
 }
 
 function cancelBlink() {
@@ -2336,14 +2438,14 @@ function handleDotPadKey(keyCode) {
     if (me.hand.length === 0) return;
     dotpadCardIndex = (dotpadCardIndex - 1 + me.hand.length) % me.hand.length;
     highlightDotPadCard();
-    try { sdk.displayTextData(cardToBraille(me.hand[dotpadCardIndex])); } catch(e){}
+    try { pad.displayTextData(cardToBraille(me.hand[dotpadCardIndex])); } catch(e){}
     speakCard(me.hand[dotpadCardIndex]);
 
   } else if (keyCode === _kc('nextCard')) {
     if (me.hand.length === 0) return;
     dotpadCardIndex = (dotpadCardIndex + 1) % me.hand.length;
     highlightDotPadCard();
-    try { sdk.displayTextData(cardToBraille(me.hand[dotpadCardIndex])); } catch(e){}
+    try { pad.displayTextData(cardToBraille(me.hand[dotpadCardIndex])); } catch(e){}
     speakCard(me.hand[dotpadCardIndex]);
 
   } else if (keyCode === _kc('playCard')) {
@@ -2360,7 +2462,7 @@ function handleDotPadKey(keyCode) {
     playSelectedCard();
 
   } else if (keyCode === KeyCodes.LPF1) {
-    sdk.disconnect();
+    pad.disconnect();
   }
 }
 
@@ -2369,7 +2471,7 @@ function navigateDotPadCard(delta) {
   if (!me || me.hand.length === 0) return;
   dotpadCardIndex = ((dotpadCardIndex + delta) % me.hand.length + me.hand.length) % me.hand.length;
   highlightDotPadCard();
-  try { sdk.displayTextData(cardToBraille(me.hand[dotpadCardIndex])); } catch(e){}
+  try { pad.displayTextData(cardToBraille(me.hand[dotpadCardIndex])); } catch(e){}
   speakCard(me.hand[dotpadCardIndex]);
 }
 
@@ -3404,20 +3506,20 @@ function showGameOver() {
   const _winSeq = ++winAnimSeq;
   if (iWon && dotpadConnected) {
     // ① 화면 즉시 초기화
-    try { sdk.displayGraphicData('00'.repeat(300)); } catch(e) {}
+    try { pad.displayGraphicData('00'.repeat(300)); } catch(e) {}
     // ② 300ms 후 WIN 텍스트만 정적으로 표시
     setTimeout(() => {
       if (winAnimSeq !== _winSeq || !dotpadConnected) return;
       try {
         const staticHex = Array.from(buildWinText()).map(b => b.toString(16).padStart(2, '0')).join('');
-        sdk.displayGraphicData(staticHex);
+        pad.displayGraphicData(staticHex);
       } catch(e) {}
       // ③ 600ms 후 테두리 스네이크 애니메이션 시작
       setTimeout(() => {
         if (winAnimSeq !== _winSeq || !dotpadConnected) return;
         let winTick = 0;
         winAnimTimer = setInterval(() => {
-          try { sdk.displayGraphicData(buildWinFrame(winTick++)); } catch(e) {}
+          try { pad.displayGraphicData(buildWinFrame(winTick++)); } catch(e) {}
         }, 100);
       }, 600);
     }, 300);
@@ -5147,20 +5249,20 @@ function renderTutStep() {
       dpEl.style.display = 'block';
     }
     if (dotpadConnected) {
-      try { sdk.displayGraphicData(hexStr); } catch(e) {}
+      try { pad.displayGraphicData(hexStr); } catch(e) {}
       if (brailleHex) {
-        try { sdk.displayTextData(brailleHex); } catch(e) {}
+        try { pad.displayTextData(brailleHex); } catch(e) {}
       } else if (s.graphic && s.graphic.total !== null && s.graphic.total !== undefined) {
-        try { sdk.displayTextData(totalToBraille(s.graphic.total)); } catch(e) {}
+        try { pad.displayTextData(totalToBraille(s.graphic.total)); } catch(e) {}
       }
       if (s.highlight === 'life' || s.highlight === 'player') {
         let on = true, blinkCount = 0;
         tutBlinkTimer = setInterval(function() {
           on = !on; blinkCount++;
-          try { sdk.displayGraphicData(on ? hexStr : '00'.repeat(300)); } catch(e) {}
+          try { pad.displayGraphicData(on ? hexStr : '00'.repeat(300)); } catch(e) {}
           if (blinkCount >= 6) {
             clearInterval(tutBlinkTimer); tutBlinkTimer = null;
-            try { sdk.displayGraphicData(hexStr); } catch(e) {}
+            try { pad.displayGraphicData(hexStr); } catch(e) {}
           }
         }, 600);
       }
