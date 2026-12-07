@@ -287,14 +287,16 @@
     sdk.setCallBack(padMsg,padKey);
     // Dot Tunes(닷패드를 대신 잡아 주는 Windows 앱)가 있으면 연결 단추 없이 그쪽으로 쓴다
     dtMod=await import('./dotpad-sdk/dot-tunes-link.js').catch(()=>null);
-    if(dtMod&&dtMod.shouldAutoProbe())useDotTunes(); return true;}catch(e){return false;} }
+    if(dtMod)useDotTunes(); /* 열 때 항상 묻는다(없으면 조용히 직접 연결 흐름) */ return true;}catch(e){return false;} }
   async function useDotTunes(){ // 직접 연결과 섞지 않는다: 직접 연결이 있으면 Dot Tunes 를 쓰지 않는다
     if(!dtMod||(sdk&&sdk.isDotTunes)||(directSdk&&directSdk.getConnectedDevices().length))return false;
     const a=await dtMod.openDotTunesSdk({DataCodes});if(!a)return false;
     if(directSdk.getConnectedDevices().length){a.close();return false;}
-    sdk=a;sdk.setCallBack(padMsg,padKey);return true;}
+    sdk=a;sdk.setCallBack(padMsg,padKey);
+    if(!sdk.connected)setDpUI(false); // 0대여도 Dot Tunes 모드로 — «기다리는 중», 직접 연결은 하지 않는다
+    return true;}
   function setDpUI(on){ dpBtn.dataset.on=on?'1':'0'; document.getElementById('dpLbl').textContent=on?S('닷패드 연결됨','DotPad connected'):(sdk&&sdk.isDotTunes?S('닷패드 기다리는 중','Waiting for DotPad'):S('닷패드 연결','Connect DotPad'));
-    if(!on&&sdk&&sdk.isDotTunes)speak(S('닷패드 연결이 잠시 끊겼어요. 다시 연결되기를 기다리는 중이에요.','DotPad dropped. Waiting for it to reconnect.'));
+    if(!on&&sdk&&sdk.isDotTunes)speak(S('Dot Tunes에서 닷패드를 기다리는 중이에요.','Waiting for DotPad in Dot Tunes.'));
     if(on)speak(S('닷패드가 연결됐어요. 패닝으로 옮기고 F1로 발사하세요.','DotPad connected. Pan to move and press F1 to fire.')); }
   async function connectDotPad(){
     if(sdk&&sdk.isDotTunes){ // Dot Tunes 로 붙어 있으면 이 창에서는 직접 연결을 시도하지 않는다

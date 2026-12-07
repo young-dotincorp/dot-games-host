@@ -11,7 +11,6 @@
 // `node tools/sync-dot-tunes-link.mjs` 로 복사한다.
 
 export const DOT_TUNES_BASE = 'http://127.0.0.1:8291';
-const FLAG_KEY = 'dot_games_dottunes'; // Dot Tunes 로 연결한 적 있는 브라우저 표시
 const GRAPHIC_DEFAULT = 300; // 320 기준 30×10셀
 const TEXT_DEFAULT = 20;
 
@@ -35,60 +34,67 @@ export async function dotTunesStatus() {
   return (r.devices || []).length ? 'ok' : 'waiting';
 }
 
-/**
- * 페이지를 열자마자 Dot Tunes 에 물어봐도 되는지.
- * 최근 Chrome 은 공개 사이트가 127.0.0.1 에 요청하면 «로컬 네트워크 접근» 창을 띄울 수 있어서,
- * Dot Tunes 로 연결한 적이 있는 브라우저(또는 개발용 localhost)에서만 자동으로 묻는다.
- * 처음 쓰는 사람은 «닷패드 연결» 단추를 누를 때 Dot Tunes 를 먼저 찾는다.
- */
-export function shouldAutoProbe() {
-  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return true;
-  try { return localStorage.getItem(FLAG_KEY) === '1'; } catch (e) { return false; }
-}
-function markUsed() { try { localStorage.setItem(FLAG_KEY, '1'); } catch (e) {} }
+// raw 키(KeyRawFunction · KeyRawPerkins)는 버린다. SDK 3.0.0 은 이 키를 내지 않아서
+// 그대로 넘기면 키 한 번에 동작이 2~3번 일어난다.
+const isRawKey = (code) => typeof code !== 'string' || code.startsWith('KeyRaw');
+
+// /send 는 전체 화면만 받는다 — 길이를 기기에 맞춰 채우거나 자른다.
+const fit = (hex, cells) => {
+  const want = cells * 2;
+  hex = String(hex || '');
+  return hex.length >= want ? hex.slice(0, want) : hex + '0'.repeat(want - hex.length);
+};
 
 /**
- * Dot Tunes 에 붙는다. 닷패드가 한 대 이상일 때만 연결 객체를, 아니면 null.
+ * Dot Tunes 에 붙는다. Dot Tunes 가 응답하면(app === 'dot-tunes') 닷패드가 0대여도 연결 객체를 돌려준다
+ * — 0대면 «Dot Tunes 에서 닷패드를 기다리는 중»으로 두고, 직접 연결은 하지 않는다
+ *   (Dot Tunes 가 3분 동안 닷패드를 다시 찾는 중이라 둘이 서로 잡으려 다툰다).
+ * Dot Tunes 가 없으면 null.
  * @returns {Promise<null | { devices, send(graphicHex, textHex), allUp(), allDown(), status(), close() }>}
  */
 export async function openDotTunes({ onKey, onDevices } = {}) {
   const first = await ask('/connect');
-  if (!first || first.app !== 'dot-tunes' || !(first.devices || []).length) return null;
-  markUsed();
+  if (!first || first.app !== 'dot-tunes') return null;
 
-  let devices = first.devices;
+  let devices = first.devices || [];
   let closed = false;
   const setDevices = (d) => { devices = d || []; if (!closed && onDevices) onDevices(devices); };
 
   const es = new EventSource(DOT_TUNES_BASE + '/events');
   es.addEventListener('devices', (e) => { try { setDevices(JSON.parse(e.data).devices); } catch (_) {} });
   es.addEventListener('key', (e) => {
-    try { const k = JSON.parse(e.data); if (!closed && onKey) onKey(k.keyCode, k.detail || '', k); } catch (_) {}
+    try {
+      const k = JSON.parse(e.data);
+      if (closed || !onKey || isRawKey(k.keyCode)) return;
+      onKey(k.keyCode, k.detail || '', k);
+    } catch (_) {}
   });
   // 다시 붙으면(Dot Tunes 재시작 등) 목록을 새로 받는다. 끊기면 브라우저가 알아서 다시 붙는다(retry 2000).
   es.onopen = async () => { const r = await ask('/connect'); if (r && r.app === 'dot-tunes') setDevices(r.devices); };
   es.onerror = () => { if (devices.length) setDevices([]); };
 
-  // 그래픽·점자를 한 요청으로 묶고, 요청은 하나씩 순서대로 보낸다(밀리면 최신 화면만).
-  let next = null, inFlight = false;
+  // 화면은 통째로 보낸다: 그래픽·점자 중 한쪽만 바뀌어도 마지막 전체 화면에 덮어서 둘 다 보낸다.
+  // 요청은 하나씩 순서대로(밀리면 최신 화면만).
+  let screen = null; // { g, t } 마지막 전체 화면
+  let dirty = false, inFlight = false;
   async function pump() {
-    if (inFlight || !next || closed) return;
-    const p = next; next = null; inFlight = true;
-    const body = { SENDER: 'CANVAS', TYPE: 'PRINT_DOTPAD' };
-    if (p.g != null) body.GRAPHIC_HEX = p.g;
-    if (p.t != null) body.TEXT_HEX = p.t;
+    if (inFlight || !dirty || closed) return;
+    dirty = false; inFlight = true;
+    const s = sizes();
+    const body = { SENDER: 'CANVAS', TYPE: 'PRINT_DOTPAD', GRAPHIC_HEX: fit(screen.g, s.g), TEXT_HEX: fit(screen.t, s.t) };
     try {
       await ask('/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     } finally {
       inFlight = false;
-      if (next) pump();
+      if (dirty) pump();
     }
   }
   function send(graphicHex, textHex) {
     if (closed) return;
-    if (!next) next = {};
-    if (graphicHex != null) next.g = graphicHex;
-    if (textHex != null) next.t = textHex;
+    if (!screen) screen = { g: '', t: '' }; // 처음엔 빈 화면(전부 0) 위에 덮는다
+    if (graphicHex != null) screen.g = graphicHex;
+    if (textHex != null) screen.t = textHex;
+    dirty = true;
     if (!inFlight) queueMicrotask(pump);
   }
   const sizes = () => {
@@ -104,9 +110,9 @@ export async function openDotTunes({ onKey, onDevices } = {}) {
     get label() { const d = devices[0]; return d ? (d.alias || d.name) : ''; },
     send,
     allUp() { const s = sizes(); send('ff'.repeat(s.g), 'ff'.repeat(s.t)); },
-    allDown() { const s = sizes(); send('00'.repeat(s.g), '00'.repeat(s.t)); },
+    allDown() { const s = sizes(); send('00'.repeat(s.g), '00'.repeat(s.t)); }, // '00' 으로 채운 전체 화면
     status: dotTunesStatus,
-    close() { closed = true; next = null; try { es.close(); } catch (e) {} },
+    close() { closed = true; dirty = false; try { es.close(); } catch (e) {} },
   };
 }
 
@@ -138,7 +144,8 @@ export async function openDotTunesSdk({ DataCodes }) {
     get label() { return link.label; },
     setCallBack(onMessage, onKeyEvent) {
       msgCb = onMessage; keyCb = onKeyEvent;
-      // 지금 붙어 있는 닷패드를 «연결됨»으로 알린다 (호출한 쪽이 sdk 를 바꿔 끼운 다음에)
+      // 지금 붙어 있는 닷패드를 «연결됨»으로 알린다 (호출한 쪽이 sdk 를 바꿔 끼운 다음에).
+      // 0대면 아무것도 알리지 않는다 — 게임이 connected 를 보고 «기다리는 중»을 띄운다.
       setTimeout(() => emit(link.devices), 0);
     },
     getConnectedDevices() { return link.devices.slice(); },

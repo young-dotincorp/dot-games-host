@@ -1470,7 +1470,7 @@ body.embed-mode #home-gear{top:10px;right:12px;}
 
 <script type="module">
 import { DotPadSDK, DotPadScanner, KeyCodes, DataCodes, DisplayMode } from './dotpad-sdk/DotPadSDK-3.0.0.js';
-import { openDotTunes, shouldAutoProbe as dtShouldAutoProbe } from './dotpad-sdk/dot-tunes-link.js';
+import { openDotTunes } from './dotpad-sdk/dot-tunes-link.js';
 
 // ============================================================
 // ACCESSIBILITY HELPERS
@@ -1511,7 +1511,7 @@ const I18N = {
   'dp.connUSB':     { ko: 'USB 연결', en: 'Connect USB' },
   'dp.disconnect':  { ko: '연결 해제', en: 'Disconnect' },
   'dp.connDT':      { ko: 'Dot Tunes로 연결', en: 'Connect via Dot Tunes' },
-  'dp.dtWaiting':   { ko: 'Dot Pad 기다리는 중 (Dot Tunes)', en: 'Waiting for Dot Pad (Dot Tunes)' },
+  'dp.dtWaiting':   { ko: 'Dot Tunes에서 Dot Pad를 기다리는 중', en: 'Waiting for Dot Pad in Dot Tunes' },
   'dp.dtMenuOn':    { ko: 'Dot Tunes로 연결됨 ✅', en: 'Connected via Dot Tunes ✅' },
   'dp.menuTitle':   { ko: 'Dot Pad 연결', en: 'Connect Dot Pad' },
   'common.close':   { ko: '닫기', en: 'Close' },
@@ -2168,7 +2168,7 @@ async function tryAutoReconnect() {
 // 페이지 로드 후 1초 뒤 자동 재연결 시도
 // Dot Tunes가 있으면 그쪽으로, 없으면 기존 직접 재연결
 setTimeout(async () => {
-  if (dtShouldAutoProbe() && await connectDotTunes({ silent: true })) return;
+  if (await connectDotTunes({ silent: true })) return; // Dot Tunes가 응답하면 0대여도 기다린다(직접 재연결 안 함)
   tryAutoReconnect();
 }, 1000);
 

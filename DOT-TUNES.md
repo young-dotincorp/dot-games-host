@@ -14,19 +14,19 @@ Dot Tunes(닷패드를 대신 잡아 두는 Windows 앱)가 켜져 있으면 게
 
 | 상황 | 동작 |
 |---|---|
-| localhost, 또는 이 브라우저에서 Dot Tunes로 연결한 적 있음 | 페이지를 열면 바로 Dot Tunes에 묻고, 닷패드가 있으면 «연결됨»으로 시작 |
-| 처음 쓰는 브라우저(운영 주소) | «닷패드 연결»(robo77은 Dot Pad 메뉴)을 누르면 Dot Tunes를 먼저 찾고, 없으면 기존 블루투스 고르기 창 |
+| 페이지를 열 때 | 항상 Dot Tunes에 묻는다. 응답하면 Dot Tunes 모드(닷패드가 있으면 «연결됨», 0대면 «Dot Tunes에서 닷패드를 기다리는 중» — 직접 연결 안 함) |
 | Dot Tunes로 붙은 뒤 닷패드가 빠짐 | 연결을 끝내지 않고 «닷패드 기다리는 중»을 알림. 다시 붙으면 화면을 다시 낸다 |
 | Dot Tunes를 끔 | «기다리는 중»으로 바뀌고, 단추를 누르면 Dot Tunes가 없음을 확인한 뒤 직접 연결로 돌아간다 |
 | 직접 연결 중 | Dot Tunes를 쓰지 않는다(두 방식을 섞지 않음) |
 
-자동 확인을 «연결한 적 있는 브라우저»로 좁힌 까닭: 최근 Chrome은 공개 사이트가 127.0.0.1에 요청하면 «로컬 네트워크 접근» 허용 창을 띄울 수 있고, Dot Tunes가 없는 사람에게도 뜨기 때문이다(요청서 5장).
 
-키 입력은 Dot Tunes가 SDK 값 그대로(`KeyFunction1`, `PanningLeft`, `LPF1` …) 넘기므로 기존 `handleDotPadKey`에 그대로 들어간다.
+키 입력은 Dot Tunes가 SDK 값 그대로(`KeyFunction1`, `PanningLeft`, `LPF1` …) 넘기므로 기존 `handleDotPadKey`에 그대로 들어간다. `KeyRaw`로 시작하는 raw 키(`KeyRawFunction`·`KeyRawPerkins`)는 버린다 — SDK 3.0.0은 이 키를 내지 않아서, 넘기면 키 한 번에 동작이 2~3번 일어난다.
+
+`/send`는 전체 화면만 받으므로, 그래픽이나 점자 한쪽만 바뀌어도 마지막 전체 화면에 덮어 그래픽·점자를 함께 보낸다. `displayAllDown()`은 `'00'`으로 채운 전체 화면이다.
 
 ## Dot Tunes 쪽에 알릴 것
 
-- 운영 출처(경로 제외): 예) `https://dot-games-host.vercel.app` — Dot Tunes 허용 목록(`dot-tunes/src/main/config.js`의 ALLOWED_ORIGINS)에 들어가야 운영 주소에서 동작한다. 미리보기 주소가 따로 있으면 그것도.
+- 운영 출처(경로 제외): `https://dot-games-host.vercel.app` — Dot Tunes 허용 목록(`dot-tunes/src/main/config.js`의 ALLOWED_ORIGINS)에 이미 있다(12/7 16:38 이후 설치 파일). 미리보기 주소(`*-git-*.vercel.app` 등)에서 시험하려면 그 주소도 더해야 한다.
 - CSP: 이 저장소에는 CSP가 없다. 나중에 넣으면 `connect-src`에 `http://127.0.0.1:8291`을 더한다.
 
 ## 확인
