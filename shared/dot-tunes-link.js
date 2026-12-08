@@ -58,7 +58,13 @@ export async function openDotTunes({ onKey, onDevices } = {}) {
 
   let devices = first.devices || [];
   let closed = false;
-  const setDevices = (d) => { devices = d || []; if (!closed && onDevices) onDevices(devices); };
+  const setDevices = (d) => {
+    const before = new Set(devices.map((x) => x.address));
+    devices = d || [];
+    // 다시 붙은 닷패드에는 그 닷패드의 마지막 화면을 다시 보낸다 (주소가 같으면 같은 닷패드)
+    for (const x of devices) if (!before.has(x.address)) resend(x.address);
+    if (!closed && onDevices) onDevices(devices);
+  };
 
   const es = new EventSource(DOT_TUNES_BASE + '/events');
   es.addEventListener('devices', (e) => { try { setDevices(JSON.parse(e.data).devices); } catch (_) {} });
@@ -74,31 +80,44 @@ export async function openDotTunes({ onKey, onDevices } = {}) {
   es.onerror = () => { if (devices.length) setDevices([]); };
 
   // 화면은 통째로 보낸다: 그래픽·점자 중 한쪽만 바뀌어도 마지막 전체 화면에 덮어서 둘 다 보낸다.
-  // 요청은 하나씩 순서대로(밀리면 최신 화면만).
-  let screen = null; // { g, t } 마지막 전체 화면
-  let dirty = false, inFlight = false;
+  // 받는 곳마다(''=연결된 전부, 그 밖에는 닷패드 주소 → TARGETS) 마지막 전체 화면을 따로 들고 있다.
+  // 요청은 하나씩 순서대로(밀리면 받는 곳마다 최신 화면만).
+  const screens = new Map(); // key → { g, t, dirty }
+  let inFlight = false;
   async function pump() {
-    if (inFlight || !dirty || closed) return;
-    dirty = false; inFlight = true;
-    const s = sizes();
-    const body = { SENDER: 'CANVAS', TYPE: 'PRINT_DOTPAD', GRAPHIC_HEX: fit(screen.g, s.g), TEXT_HEX: fit(screen.t, s.t) };
+    if (inFlight || closed) return;
+    let key = null, scr = null;
+    for (const [k, v] of screens) if (v.dirty) { key = k; scr = v; break; }
+    if (!scr) return;
+    scr.dirty = false; inFlight = true;
+    const s = sizes(key);
+    const body = { SENDER: 'CANVAS', TYPE: 'PRINT_DOTPAD', GRAPHIC_HEX: fit(scr.g, s.g), TEXT_HEX: fit(scr.t, s.t) };
+    if (key) body.TARGETS = [key];
     try {
       await ask('/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     } finally {
       inFlight = false;
-      if (dirty) pump();
+      pump();
     }
   }
-  function send(graphicHex, textHex) {
+  function update(key, graphicHex, textHex) {
     if (closed) return;
-    if (!screen) screen = { g: '', t: '' }; // 처음엔 빈 화면(전부 0) 위에 덮는다
-    if (graphicHex != null) screen.g = graphicHex;
-    if (textHex != null) screen.t = textHex;
-    dirty = true;
+    let scr = screens.get(key);
+    if (!scr) { scr = { g: '', t: '', dirty: false }; screens.set(key, scr); } // 처음엔 빈 화면(전부 0) 위에 덮는다
+    if (graphicHex != null) scr.g = graphicHex;
+    if (textHex != null) scr.t = textHex;
+    scr.dirty = true;
     if (!inFlight) queueMicrotask(pump);
   }
-  const sizes = () => {
-    const d = devices[0] || {};
+  const send = (graphicHex, textHex) => update('', graphicHex, textHex);
+  /** 한 닷패드에만 낸다(TARGETS). 그 닷패드의 마지막 전체 화면에 덮는다. */
+  const sendTo = (address, graphicHex, textHex) => update(String(address || ''), graphicHex, textHex);
+  function resend(address) {
+    const scr = screens.get(address);
+    if (scr && !closed) { scr.dirty = true; if (!inFlight) queueMicrotask(pump); }
+  }
+  const sizes = (address) => {
+    const d = (address && devices.find((x) => x.address === address)) || devices[0] || {};
     return {
       g: (d.graphicCols && d.graphicLines) ? d.graphicCols * d.graphicLines : GRAPHIC_DEFAULT,
       t: d.brailleCells || TEXT_DEFAULT,
@@ -109,10 +128,12 @@ export async function openDotTunes({ onKey, onDevices } = {}) {
     get devices() { return devices; },
     get label() { const d = devices[0]; return d ? (d.alias || d.name) : ''; },
     send,
+    sendTo,
+    resend,
     allUp() { const s = sizes(); send('ff'.repeat(s.g), 'ff'.repeat(s.t)); },
     allDown() { const s = sizes(); send('00'.repeat(s.g), '00'.repeat(s.t)); }, // '00' 으로 채운 전체 화면
     status: dotTunesStatus,
-    close() { closed = true; dirty = false; try { es.close(); } catch (e) {} },
+    close() { closed = true; screens.clear(); try { es.close(); } catch (e) {} },
   };
 }
 
@@ -121,12 +142,14 @@ export async function openDotTunes({ onKey, onDevices } = {}) {
  * Dot Tunes 를 감싼다. 게임은 `sdk` 자리에 이것을 넣으면 화면·키 코드를 거의 그대로 쓸 수 있다.
  * - 닷패드가 붙으면 메시지 콜백에 DataCodes.Connected, 빠지면 DataCodes.Disconnected 를 준다
  *   (빠져도 연결은 유지 — Dot Tunes 가 3분 동안 다시 붙인다. 게임은 «기다리는 중»만 알리면 된다).
- * - 키 콜백은 SDK 와 같은 (device, keyCode, detail) 로 부른다.
+ * - 키 콜백은 SDK 와 같은 (device, keyCode, detail) 로 부른다. device.address 로 어느 닷패드의 키인지 안다.
  * @returns {Promise<null | object>}
  */
 export async function openDotTunesSdk({ DataCodes }) {
   let msgCb = null, keyCb = null, wasOn = false;
+  const listeners = new Set(); // 닷패드 목록이 바뀔 때마다 (여러 대를 쓰는 게임용)
   const emit = (devs) => {
+    for (const fn of listeners) { try { fn(devs || []); } catch (_) {} }
     const on = !!(devs && devs.length);
     if (!msgCb || on === wasOn) return; // 콜백이 붙기 전 변화는 setCallBack 때 한 번에 알린다
     wasOn = on;
@@ -149,6 +172,12 @@ export async function openDotTunesSdk({ DataCodes }) {
       setTimeout(() => emit(link.devices), 0);
     },
     getConnectedDevices() { return link.devices.slice(); },
+    /** 지금 연결된 닷패드 목록 (/connect 의 devices — address · name · alias …) */
+    get devices() { return link.devices.slice(); },
+    /** 닷패드 목록이 바뀔 때마다 부른다. 돌려준 함수를 부르면 그만 듣는다. */
+    onDevices(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** 한 닷패드에만 낸다(TARGETS). 닷패드마다 마지막 전체 화면을 따로 들고 있다가 통째로 보낸다. */
+    sendTo(address, graphicHex, textHex) { link.sendTo(address, graphicHex, textHex); },
     displayGraphicData(hex) { link.send(hex, null); },
     displayTextData(hex) { link.send(null, hex); },
     displayAllUp() { link.allUp(); },
