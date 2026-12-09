@@ -91,7 +91,7 @@
 
 <div class="controls">
   <div class="ctl-row">
-    <select id="mode" aria-label="게임 방식" hidden><option value="cpu" selected>컴퓨터와 대결</option><option value="pvp">2인 대결 (닷패드 2대)</option></select>
+    <select id="mode" aria-label="게임 방식"><option value="cpu" selected>컴퓨터와 대결</option><option value="pvp">2인 대결 (닷패드 2대)</option></select>
     <select id="diff" aria-label="난이도"><option value="easy">쉬움</option><option value="normal" selected>보통</option><option value="hard">어려움</option></select>
     <select id="first" aria-label="선공"><option value="me" selected>나 먼저</option><option value="cpu">컴퓨터 먼저</option></select>
     <button id="sound" class="btn icon" aria-pressed="true" aria-label="음성 켜짐, 누르면 끔" type="button"></button>
@@ -387,8 +387,7 @@
       renderBoard();renderPvp();}
   }
   function updateModeUI(){
-    const can=dtDevices().length>=2;
-    modeSel.hidden=!(can||mode==='pvp');
+    // «게임 방식»은 늘 보인다. 2인 대결은 고를 때 조건(Dot Tunes + 닷패드 2대)을 확인한다.
     diffSel.hidden=mode==='pvp';
     firstSel.options[0].text=mode==='pvp'?'1P 먼저':'나 먼저';
     firstSel.options[1].text=mode==='pvp'?'2P 먼저':'컴퓨터 먼저';
@@ -410,7 +409,7 @@
     if(a1)asP1.value=a1;if(a2)asP2.value=a2;asErr.textContent='';
   }
   function openAssign(){
-    if(dtDevices().length<2){speak('2인 대결은 Dot Tunes에 닷패드가 2대 이상 연결돼 있어야 해요.');updateModeUI();return;}
+    if(dtDevices().length<2){setStatus('Dot Tunes에 닷패드 2대를 연결해 주세요.','none');updateModeUI();return;}
     assignBack=document.activeElement;fillAssign();assignEl.hidden=false;
     const n=dtDevices().length;
     speak(n>2?'닷패드가 '+n+'대예요. 1P와 2P를 맡을 닷패드를 골라 주세요.':'1P는 '+asP1.options[asP1.selectedIndex].text+', 2P는 '+asP2.options[asP2.selectedIndex].text+'. 바꾸려면 1P·2P 바꾸기를 누르세요.');
