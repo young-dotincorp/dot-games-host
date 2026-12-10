@@ -279,6 +279,8 @@
       } else { beep(720,0.16); setStatus(coord(i)+', '+S('명중이에요! ','Hit! ')+remainMsg(),'play'); }
     } else { cells[i]=1; beep(200,0.16,'triangle'); setStatus(coord(i)+', '+S('빗나감. 계속 찾아봐요.','Miss. Keep hunting.'),'play'); }
     render(); }
+  function fireFromPad(){ const i=cursor; fire(i); // 닷패드로 쐈으면 커서를 다음 안 쏜 칸으로 옮겨 둔다(쏜 칸에는 커서가 안 보인다)
+    if(!over&&cells[i]!==0&&cursor===i){ const f=nextOpen(i,1), b=nextOpen(i,-1); if(f>=0||b>=0){ cursor=f>=0?f:b; sync(false); } } }
   function win(){ over=true; busy=true; for(const b of cellBtns)b.disabled=true;
     beep(523,0.15);setTimeout(()=>beep(659,0.15),150);setTimeout(()=>beep(784,0.28),300);
     setStatus(S('모든 배를 격침했어요! '+shots+'번 만에 성공. 다시 하려면 시작을 누르세요.',
@@ -305,12 +307,17 @@
     else speak(S('새 게임. 방향키로 옮기고 발사하세요.','New game. Move and fire.')); }
 
   // ---- DotPad ----
+  // 패닝으로 옮길 때 이미 쏜 칸은 건너뛴다. 쏜 칸에는 커서 네모가 그려지지 않아서, 그 위로 가면 반응이 없는 것처럼 느껴진다.
+  function nextOpen(from,dir){ for(let i=from+dir;i>=0&&i<GRID*GRID;i+=dir){ if(cells[i]===0)return i; } return -1; }
+  function panCursor(dir){ const n=nextOpen(cursor,dir);
+    if(n<0){ speak(S('이쪽으로는 안 쏜 칸이 더 없어요. ','No more open cells this way. ')+coord(cursor)+'.'); return; }
+    cursor=n; sync(false); speak(coord(cursor)+', '+cellName(cursor)+'.'); }
   function handleDotPadKey(keyCode){ if(!KeyCodes)return; document.body.classList.add('kbd');
     if(over){ if(keyCode===KeyCodes.KeyFunction1||keyCode===KeyCodes.LPF1) newGame(); return; }
     switch(keyCode){
-      case KeyCodes.PanningRight: { let n=Math.min(GRID*GRID-1,cursor+1); cursor=n; sync(); speak(coord(cursor)+', '+cellName(cursor)+'.'); break; }
-      case KeyCodes.PanningLeft:  { let n=Math.max(0,cursor-1); cursor=n; sync(); speak(coord(cursor)+', '+cellName(cursor)+'.'); break; }
-      case KeyCodes.KeyFunction1: fire(cursor); break;
+      case KeyCodes.PanningRight: panCursor(1); break;
+      case KeyCodes.PanningLeft:  panCursor(-1); break;
+      case KeyCodes.KeyFunction1: fireFromPad(); break;
       case KeyCodes.KeyFunction2: readCell(); break;
       case KeyCodes.KeyFunction3: readStatus(); break;
       case KeyCodes.KeyFunction4: readBoard(); break;
@@ -389,7 +396,8 @@
   function present(a){return dtDevices().some(d=>d.address===a);}
   const left=(no)=>pv.fleet[no-1].filter(s=>s.hits<s.size).length;   // no 번 사람에게 남은 배
 
-  function loadTurn(){ cells=pv.target[turn-1]; ships=pv.fleet[2-turn]; cursor=pv.cur[turn-1]; shots=pv.shots[turn-1]; }
+  function loadTurn(){ cells=pv.target[turn-1]; ships=pv.fleet[2-turn]; cursor=pv.cur[turn-1]; shots=pv.shots[turn-1];
+    if(cells[cursor]!==0){ const f=nextOpen(cursor,1), b=nextOpen(cursor,-1); cursor=f>=0?f:(b>=0?b:cursor); pv.cur[turn-1]=cursor; } }  // 커서는 늘 안 쏜 칸 위에
   function pvpNew(){
     pv.fleet=[makeFleet(),makeFleet()]; pv.target=[new Array(GRID*GRID).fill(0),new Array(GRID*GRID).fill(0)];
     pv.cur=[0,0]; pv.shots=[0,0]; pv.winner=0; pv.starter=3-pv.starter; turn=pv.starter; notice={};
@@ -465,8 +473,7 @@
     if(p.no!==turn){ flashNotice(p); return; }
     if(pv.view[me]!=='foe'){ pv.view[me]='foe'; renderPvp(); if(keyCode===K.KeyFunction1)return; }   // 내 바다를 보던 중이면 먼저 적 바다로 (그 상태로 쏘지는 않는다)
     if(keyCode===K.KeyFunction1){ fire(cursor); return; }
-    cursor=keyCode===K.PanningRight?Math.min(GRID*GRID-1,cursor+1):Math.max(0,cursor-1);
-    sync(false); speak(coord(cursor)+', '+cellName(cursor)+'.');
+    panCursor(keyCode===K.PanningRight?1:-1);
   }
   function pvpHelp(){ speak(S(
     '2인 배틀십이에요. 각자 바다에 배 세 척이 숨어 있어요. 번갈아 한 칸씩 쏴서 상대 배를 먼저 다 맞히면 이겨요. 자기 차례에 패닝으로 칸을 옮기고 F1로 쏘세요. F2를 누르면 내 바다와 적 바다를 바꿔 볼 수 있어요. 내 바다에서 네모는 내 배, 꽉 찬 칸은 맞은 곳, 작은 점은 상대가 빗맞힌 곳이에요. F3은 차례와 남은 배, F4는 쏜 자리 읽기예요.',
