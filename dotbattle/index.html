@@ -74,6 +74,23 @@
   .pinwrap canvas{width:150px;display:block;border-radius:6px;background:#FBF7EE;}
   .pinwrap .cap{font-size:10px;color:#5a4a7a;text-align:center;margin-top:4px;font-weight:700;}
 
+  [hidden]{display:none!important;}
+  select.btn{appearance:none;-webkit-appearance:none;padding:9px 30px 9px 12px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23183153' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 9px center;}
+  select:focus-visible,.btn:focus-visible{outline:3px solid #FFC400;outline-offset:2px;}
+  .assign{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(2,10,22,.6);padding:16px;}
+  .assign-card{background:#fff;color:#183153;border-radius:18px;padding:18px 18px 16px;width:min(360px,94vw);box-shadow:0 18px 40px -14px rgba(0,0,0,.7);}
+  .assign-card h2{margin:0 0 4px;font-size:16px;}
+  .assign-card p{margin:0 0 12px;font-size:12.5px;color:#4a6285;line-height:1.5;}
+  .assign-row{display:flex;align-items:center;gap:10px;margin:8px 0;}
+  .assign-row .tag{flex:0 0 34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;font-size:13px;}
+  .assign-row .tag.p1{background:#1c7ed6;} .assign-row .tag.p2{background:#e8590c;}
+  .assign-row select{flex:1;min-width:0;border:1.5px solid #cfdcec;box-shadow:none;}
+  .assign-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap;}
+  .assign-actions .btn{box-shadow:none;border:1.5px solid #cfdcec;}
+  .assign-actions .btn-primary{border-color:transparent;}
+  .assign-err{color:#b3261e;font-size:12px;font-weight:700;min-height:16px;margin-top:6px;}
   @media (prefers-reduced-motion: reduce){*{transition:none!important;}}
 </style>
 </head>
@@ -99,6 +116,7 @@
   <div class="howto" id="howtoText">방향키 이동 · 스페이스 발사 · C 현재 칸 · R 남은 배 · B 판 읽기 · H 도움말</div>
   <div class="controls">
   <div class="ctl-row">
+    <select id="mode" class="btn" aria-label="게임 방식"><option value="cpu" selected>혼자 하기</option><option value="pvp">2인 대결 (닷패드 2대)</option></select>
     <button id="help" class="btn" type="button" aria-label="게임 방법 듣기"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2 -3 3 -3 3"/><path d="M12 17h.01"/></svg><span id="helpLbl">게임 방법</span></button>
     <button id="read" class="btn" type="button"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8a5 5 0 0 1 0 8"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/></svg><span id="readLbl">현황 듣기</span></button>
     <button id="sound" class="btn icon" aria-pressed="true" aria-label="음성 켜짐, 누르면 끔" type="button"></button>
@@ -107,6 +125,21 @@
   </div>
   <button id="newgame" class="btn btn-primary" type="button"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg><span id="newLbl">시작</span></button>
 </div>
+</div>
+
+<div class="assign" id="assign" hidden>
+  <div class="assign-card" role="dialog" aria-modal="true" aria-labelledby="assignTitle" aria-describedby="assignDesc">
+    <h2 id="assignTitle">2인 대결 — 닷패드 배정</h2>
+    <p id="assignDesc">닷패드마다 한 사람씩 맡아요. 시작하면 각 닷패드 점자 줄에 1P, 2P가 나와요.</p>
+    <div class="assign-row"><span class="tag p1" aria-hidden="true">1P</span><select id="asP1" class="btn" aria-label="1P 닷패드"></select></div>
+    <div class="assign-row"><span class="tag p2" aria-hidden="true">2P</span><select id="asP2" class="btn" aria-label="2P 닷패드"></select></div>
+    <div class="assign-err" id="asErr" role="alert"></div>
+    <div class="assign-actions">
+      <button id="asSwap" class="btn" type="button"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10h14l-4 -4"/><path d="M17 14h-14l4 4"/></svg><span id="asSwapLbl">1P·2P 바꾸기</span></button>
+      <button id="asCancel" class="btn" type="button">취소</button>
+      <button id="asStart" class="btn btn-primary" type="button"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16l13 -8z"/></svg><span id="asStartLbl">대결 시작</span></button>
+    </div>
+  </div>
 </div>
 
 <div class="pinwrap" id="pinwrap">
@@ -132,6 +165,9 @@
   let cursor=0, shots=0, over=true, soundOn=true, busy=false, firstGame=true;
   let sdk=null,directSdk=null,dtMod=null,padMsg=null,padKey=null,scanner=null,KeyCodes=null,DataCodes=null,dpConnected=false;
   let ac=null;
+  // 2인 대결 (Dot Tunes + 닷패드 2대 이상). 차례인 사람의 «적 바다»가 cells/ships/cursor/shots 에 올라온다.
+  let mode='cpu', players=[], turn=1, paused=false, notice={}, tagUntil=0, offDevices=null;
+  const pv={fleet:[[],[]],target:[[],[]],cur:[0,0],shots:[0,0],view:['foe','mine'],starter:2,winner:0};
 
   const statusEl=document.getElementById('status'), statusText=document.getElementById('statusText');
   const boardEl=document.getElementById('board');
@@ -154,16 +190,18 @@
   function allSunk(){ return ships.every(s=>s.hits>=s.size); }
 
   // ---- tactile frame ----
-  function buildFrame(){
+  function buildFrame(){ return frameOf(cells, over?-1:cursor, null); }
+  // st: 칸 상태(0 미확인/1 빗나감/2 명중), cur: 커서 칸(-1 없음), shipSet: 내 배가 있는 칸(«내 바다» 화면에서만)
+  function frameOf(st,cur,shipSet){
     const g=Array.from({length:M},()=>new Uint8Array(N));
     const set=(x,y)=>{x=Math.round(x);y=Math.round(y);if(x>=0&&x<N&&y>=0&&y<M)g[y][x]=1;};
     for(let c=0;c<=GRID;c++){const x=Math.min(c*CW,N-1);for(let y=0;y<M;y++)set(x,y);}   // 세로줄
     for(let r=0;r<=GRID;r++){const y=Math.min(r*CH,M-1);for(let x=0;x<N;x++)set(x,y);}   // 가로줄
     for(let i=0;i<GRID*GRID;i++){const[r,c]=rc(i);const x0=c*CW,y0=r*CH,x1=x0+CW-1,y1=y0+CH-1;
-      const st=cells[i];
-      if(st===2){ for(let y=y0+1;y<=y1-1;y++)for(let x=x0+1;x<=x1-1;x++)set(x,y); }      // 명중: 칸 채움
-      else if(st===1){ const mx=x0+(CW>>1),my=y0+(CH>>1); set(mx,my);set(mx-1,my);set(mx+1,my);set(mx,my-1);set(mx,my+1); } // 빗나감: 십자점
-      else if(i===cursor && !over){ for(let x=x0+2;x<=x1-2;x++){set(x,y0+2);set(x,y1-2);} for(let y=y0+2;y<=y1-2;y++){set(x0+2,y);set(x1-2,y);} } // 커서: 내부 사각
+      const v=st[i];
+      if(v===2){ for(let y=y0+1;y<=y1-1;y++)for(let x=x0+1;x<=x1-1;x++)set(x,y); }      // 명중: 칸 채움
+      else if(v===1){ const mx=x0+(CW>>1),my=y0+(CH>>1); set(mx,my);set(mx-1,my);set(mx+1,my);set(mx,my-1);set(mx,my+1); } // 빗나감: 십자점
+      else if(i===cur || (shipSet&&shipSet.has(i))){ for(let x=x0+2;x<=x1-2;x++){set(x,y0+2);set(x,y1-2);} for(let y=y0+2;y<=y1-2;y++){set(x0+2,y);set(x1-2,y);} } // 커서: 내부 사각
     }
     return g;
   }
@@ -181,6 +219,7 @@
       pctx.fillStyle=frame[y][x]?'#211d16':'#d9d3c6';
       pctx.beginPath();pctx.arc(px,py,frame[y][x]?rOn:rOff,0,6.2832);pctx.fill();}}
   function renderPad(){ if(pinwrap.classList.contains('show')) drawPin();
+    if(mode==='pvp'){ pv.cur[turn-1]=cursor; renderPvp(); return; }
     if(!dpConnected||!sdk)return;try{sdk.displayGraphicData(encodeFrame(buildFrame()));sdk.displayTextData(brailleLine());}catch(e){}}
 
   // ---- board (screen) ----
@@ -209,7 +248,7 @@
   function sync(focus){ render(); if(focus!==false&&cellBtns[cursor]&&!cellBtns[cursor].disabled){try{cellBtns[cursor].focus();}catch(e){}} }
   function setStatus(t,phase,doSpeak){ statusText.textContent=t; if(phase)statusEl.dataset.phase=phase; if(doSpeak!==false)speak(t); }
 
-  function moveCursor(dr,dc){ if(over)return; const[r0,c0]=rc(cursor);
+  function moveCursor(dr,dc){ if(over||paused||Date.now()<tagUntil)return; const[r0,c0]=rc(cursor);
     let r=Math.max(0,Math.min(GRID-1,r0+dr)), c=Math.max(0,Math.min(GRID-1,c0+dc));
     if(r===r0&&c===c0){ // 경계에서 막힘 → 어느 끝인지 알려줌
       const edge = dr<0?S('맨 위 줄이에요.','Top row.') : dr>0?S('맨 아래 줄이에요.','Bottom row.') : dc<0?S('맨 왼쪽이에요.','Far left.') : S('맨 오른쪽이에요.','Far right.');
@@ -217,17 +256,19 @@
     cursor=r*GRID+c; sync(); speak(coord(cursor)+', '+cellName(cursor)+'.'); }
 
   // ---- placement ----
-  function place(){ ships=[]; cells=new Array(GRID*GRID).fill(0); const used=new Set();
+  function place(){ ships=makeFleet(); cells=new Array(GRID*GRID).fill(0); }
+  function makeFleet(){ const ships=[]; const used=new Set();
     for(const size of SHIPS){ let ok=false,tries=0;
       while(!ok && tries++<200){ const horiz=Math.random()<0.5;
         const r=(Math.random()*(horiz?GRID:GRID-size+1))|0, c=(Math.random()*(horiz?GRID-size+1:GRID))|0;
         const cs=[]; for(let k=0;k<size;k++){ const cc=horiz?(r*GRID+c+k):((r+k)*GRID+c); cs.push(cc); }
         if(cs.some(x=>used.has(x))) continue;
         cs.forEach(x=>used.add(x)); ships.push({cells:cs,size,hits:0}); ok=true; }
-    } }
+    } return ships; }
 
   // ---- fire ----
   function fire(i){ if(over||busy)return; ensureAudio();
+    if(mode==='pvp'){ pvpFire(i); return; }
     if(cells[i]!==0){ speak(coord(i)+', '+S('이미 쏜 곳이에요. 다른 칸을 골라요.','already fired. Pick another cell.')); return; }
     shots++; const sh=shipAt(i);
     if(sh){ cells[i]=2; sh.hits++;
@@ -245,19 +286,19 @@
     padPulse(); }
 
   function remainMsg(){ const left=SHIPS.length-sunkCount(); return S('배 '+left+'척 남았어요.','('+left+' left.)'); }
-  function tutorial(){ speak(S(
+  function tutorial(){ if(mode==='pvp'){ pvpHelp(); return; } speak(S(
     '닷 배틀십이에요. 다섯 칸씩 다섯 줄, 바다에 배 세 척이 숨어 있어요. 방향키로 칸을 옮기면 지금 위치를 말해 드려요. 스페이스나 엔터를 누르면 그 칸에 발사합니다. 배가 있으면 명중, 배의 칸을 모두 맞히면 격침이에요. 세 척을 다 격침하면 이겨요. 아무 때나 H는 이 설명 다시, C는 지금 위치, R은 남은 배, B는 판 전체 읽기, N은 새 게임이에요. 자, 방향키로 천천히 시작해 보세요.',
     'Dot Battleship. Three ships hide in a five by five sea. Use the arrow keys to move and I will tell you your position. Press Space or Enter to fire at that cell. A ship there is a hit; hit all its cells to sink it. Sink all three to win. Anytime: H repeats this, C says your position, R the ships left, B reads the whole board, N starts a new game. Take your time and use the arrow keys to begin.')); }
-  function readBoard(){ let out=S('판 상태입니다. ','Board. ');
+  function readBoard(){ let out=mode==='pvp'?S(pname(turn)+'가 쏜 바다. ',pname(turn)+"'s shots. "):S('판 상태입니다. ','Board. ');
     for(let r=0;r<GRID;r++){ const row=[]; for(let c=0;c<GRID;c++) row.push(cellName(r*GRID+c));
       out+=S((r+1)+'행, ','row '+(r+1)+', ')+row.join(', ')+'. '; }
     speak(out); }
-  function readStatus(){ speak(S('배 '+SHIPS.length+'척 중 '+sunkCount()+'척 격침. 지금까지 '+shots+'번 발사.',
+  function readStatus(){ if(mode==='pvp'){ pvpReadStatus(); return; } speak(S('배 '+SHIPS.length+'척 중 '+sunkCount()+'척 격침. 지금까지 '+shots+'번 발사.',
                                   sunkCount()+' of '+SHIPS.length+' ships sunk. '+shots+' shots so far.')); }
   function readCell(){ speak(coord(cursor)+', '+cellName(cursor)+'.'); }
   function overview(){ tutorial(); }
 
-  function newGame(){ ensureAudio(); place(); cursor=0; shots=0; over=false; busy=false;
+  function newGame(){ ensureAudio(); if(mode==='pvp'){ pvpNew(); return; } place(); cursor=0; shots=0; over=false; busy=false;
     setStatus(S('방향키로 이동, 엔터로 발사. H는 도움말.','Arrows move, Enter fires. H for help.'),'play',false);
     sync();
     if(firstGame){ firstGame=false; tutorial(); }
@@ -277,13 +318,13 @@
       case KeyCodes.LPF1: newGame(); break;
     } }
   function wait(ms){return new Promise(r=>setTimeout(r,ms));}
-  async function padPulse(){ if(!dpConnected||!sdk)return; try{ for(let i=0;i<3;i++){ sdk.displayAllUp&&sdk.displayAllUp(); await wait(80); sdk.displayAllDown&&sdk.displayAllDown(); await wait(60);} renderPad();}catch(e){} }
+  async function padPulse(){ if(mode==='pvp'||!dpConnected||!sdk)return; try{ for(let i=0;i<3;i++){ sdk.displayAllUp&&sdk.displayAllUp(); await wait(80); sdk.displayAllDown&&sdk.displayAllDown(); await wait(60);} renderPad();}catch(e){} }
   async function loadSDK(){ try{ const m=await import('./dotpad-sdk/DotPadSDK-3.0.0.js');
     KeyCodes=m.KeyCodes;DataCodes=m.DataCodes;directSdk=new m.DotPadSDK();sdk=directSdk;scanner=new m.DotPadScanner();
     padMsg=(device,code)=>{ if(code===DataCodes.Connected){dpConnected=true;setDpUI(true);
         setTimeout(()=>{try{sdk.displayAllDown();setTimeout(renderPad,300);}catch(e){}},200);}
       else if(code===DataCodes.Disconnected){dpConnected=false;setDpUI(false);}};
-    padKey=(device,keyCode)=>handleDotPadKey(keyCode);
+    padKey=(device,keyCode)=>{ if(mode==='pvp')pvpKey(device,keyCode); else handleDotPadKey(keyCode); };
     sdk.setCallBack(padMsg,padKey);
     // Dot Tunes(닷패드를 대신 잡아 주는 Windows 앱)가 있으면 연결 단추 없이 그쪽으로 쓴다
     dtMod=await import('./dotpad-sdk/dot-tunes-link.js').catch(()=>null);
@@ -293,6 +334,7 @@
     const a=await dtMod.openDotTunesSdk({DataCodes});if(!a)return false;
     if(directSdk.getConnectedDevices().length){a.close();return false;}
     sdk=a;sdk.setCallBack(padMsg,padKey);
+    offDevices=sdk.onDevices(onDtDevices);
     if(!sdk.connected)setDpUI(false); // 0대여도 Dot Tunes 모드로 — «기다리는 중», 직접 연결은 하지 않는다
     return true;}
   function setDpUI(on){ dpBtn.dataset.on=on?'1':'0'; document.getElementById('dpLbl').textContent=on?S('닷패드 연결됨','DotPad connected'):(sdk&&sdk.isDotTunes?S('닷패드 기다리는 중','Waiting for DotPad'):S('닷패드 연결','Connect DotPad'));
@@ -302,6 +344,7 @@
     if(sdk&&sdk.isDotTunes){ // Dot Tunes 로 붙어 있으면 이 창에서는 직접 연결을 시도하지 않는다
       if(dpConnected){setStatus(S('Dot Tunes로 닷패드가 연결되어 있어요.','DotPad is connected via Dot Tunes.'),'',true);return;}
       if(await sdk.status()!=='gone'){setStatus(S('닷패드를 기다리는 중이에요. Dot Tunes에서 닷패드를 연결해 주세요.','Waiting for DotPad. Please connect it in Dot Tunes.'),'',true);return;}
+      if(offDevices){offDevices();offDevices=null;} if(mode==='pvp')exitPvp(true);
       sdk.close();sdk=directSdk;setDpUI(false);} // Dot Tunes 가 꺼졌으면 직접 연결로 돌아간다
     if(await useDotTunes())return; // Dot Tunes 가 있으면 기기 고르기 없이 바로 연결
     if(!navigator.bluetooth){ setStatus(S('이 브라우저는 블루투스를 지원하지 않아요. 크롬이나 엣지에서 열어 주세요.','This browser does not support Bluetooth. Please use Chrome or Edge.'),'',true); return; }
@@ -312,6 +355,180 @@
       if(dev){ setStatus(S('닷패드에 연결 중…','Connecting to DotPad…'),'',false); await directSdk.connectBleDevice(dev); }
     }catch(e){ if(e.name==='SecurityError'){setStatus(S('한 번 더 눌러 주세요.','Please tap once more.'),'',true);return;} if(e.name!=='NotFoundError') setStatus(S('닷패드 연결 실패: ','DotPad connection failed: ')+(e.message||e.name),'',false); }
   }
+
+
+  // ================= 2인 대결 (닷패드 2대, Dot Tunes) =================
+  // 각자 자기 닷패드에서 «적 바다»(내가 쏜 자리)와 «내 바다»(내 배 + 상대가 쏜 자리)를 F2 로 오가며 본다.
+  // 배 위치는 닷패드로만 전하고 소리로 읽지 않는다. 쏜 자리·명중·빗나감·남은 배 수는 공용 정보라 읽는다.
+  // 화면(모니터)에는 지금 차례인 사람의 «적 바다»만 나온다 — 배 위치는 모니터에도 안 나온다.
+  // 점자(바이트의 비트 n-1 = 점 n). br('14','1235') 처럼 점 번호로 적는다.
+  const br=(...c)=>c.map(x=>x===' '?0:[...x].reduce((b,d)=>b|(1<<(d-1)),0));
+  const AZ={a:'1',b:'12',c:'14',d:'145',e:'15',f:'124',g:'1245',h:'125',i:'24',j:'245',k:'13',l:'123',m:'134',n:'1345',o:'135',p:'1234',q:'12345',r:'1235',s:'234',t:'2345',u:'136',v:'1236',w:'2456',x:'1346',y:'13456',z:'1356',' ':' '};
+  const en=(t)=>br(...[...t].map(ch=>AZ[ch]));
+  const BR=LANG==='en'?{
+    tag:{1:br('3456','1').concat(en('p')),2:br('3456','12').concat(en('p'))},
+    foe:en('foe sea'),mine:en('my sea'),myTurn:en('go'),theirTurn:en('wait'),notYou:en('not your turn'),
+    win:en('win'),lose:en('lose'),wait:en('paused'),
+  }:{
+    tag:{1:br('3456','1','356','6','1234','256'),2:br('3456','12','356','6','1234','256')},   // 1P / 2P
+    foe:br('46','1456',' ','45','24'),                       // 적 바다  ⠨⠹ ⠘⠊
+    mine:br('14','1235',' ','45','24'),                      // 내 바다  ⠉⠗ ⠘⠊
+    myTurn:br('14','1235',' ','56','126','5','34'),          // 내 차례
+    theirTurn:br('123','2356','24','1235',' ','56','126','5','34'),  // 상대 차례
+    notYou:br('46','135','4','246','26','1356',' ','123','2356','24','1235',' ','56','126','5','34'), // 지금은 상대 차례
+    win:br('135','4','135','26'),                            // 이김
+    lose:br('46','135','26'),                                // 짐
+    wait:br('4','135','24','5','135','14','1356',' ','46','134','2356'), // 기다리는 중
+  };
+  const toHex=(c)=>{const a=c.slice(0,20);while(a.length<20)a.push(0);return a.map(b=>(b<16?'0':'')+b.toString(16)).join('');};
+  const modeSel=document.getElementById('mode'), assignEl=document.getElementById('assign');
+  const asP1=document.getElementById('asP1'), asP2=document.getElementById('asP2'), asErr=document.getElementById('asErr');
+  function pname(no){const p=players[no-1];return no+'P'+(p&&p.label?'('+p.label+')':'');}
+  function dtDevices(){return (sdk&&sdk.isDotTunes)?sdk.devices:[];}
+  function devLabel(d){return d.alias||d.name||d.address;}
+  function present(a){return dtDevices().some(d=>d.address===a);}
+  const left=(no)=>pv.fleet[no-1].filter(s=>s.hits<s.size).length;   // no 번 사람에게 남은 배
+
+  function loadTurn(){ cells=pv.target[turn-1]; ships=pv.fleet[2-turn]; cursor=pv.cur[turn-1]; shots=pv.shots[turn-1]; }
+  function pvpNew(){
+    pv.fleet=[makeFleet(),makeFleet()]; pv.target=[new Array(GRID*GRID).fill(0),new Array(GRID*GRID).fill(0)];
+    pv.cur=[0,0]; pv.shots=[0,0]; pv.winner=0; pv.starter=3-pv.starter; turn=pv.starter; notice={};
+    pv.view=turn===1?['foe','mine']:['mine','foe'];
+    over=false; busy=false; loadTurn();
+    setStatus(S('새 대결. '+pname(turn)+' 차례예요. 패닝으로 칸을 고르고 F1로 쏘세요. F2는 내 바다 보기.',
+                'New match. '+pname(turn)+' goes first. Pan to pick a cell, F1 to fire, F2 to see your own sea.'),'play');
+    sync(false);
+  }
+  function pvpBraille(p){
+    if(Date.now()<tagUntil)return toHex(BR.tag[p.no]);                  // 배정 확인: 1P / 2P 만
+    if(paused)return toHex(BR.wait);
+    if((notice[p.address]||0)>Date.now())return toHex(BR.notYou);
+    const v=pv.view[p.no-1]==='foe'?BR.foe:BR.mine;
+    if(over)return toHex(v.concat([0],pv.winner===p.no?BR.win:BR.lose));
+    if(p.no!==turn)return toHex(v.concat([0],BR.theirTurn));
+    const m=v.concat([0],BR.myTurn);
+    if(pv.view[p.no-1]==='foe'){const[r,c]=rc(pv.cur[p.no-1]);m.push(0,B_NUM,B_DIG[String(r+1)],0,B_NUM,B_DIG[String(c+1)]);}  // 커서 행·열
+    return toHex(m);
+  }
+  function pvpFrame(p){
+    const me=p.no-1, foe=1-me;
+    if(Date.now()<tagUntil)return frameOf(new Array(GRID*GRID).fill(0),-1,null);
+    if(pv.view[me]==='foe')return frameOf(pv.target[me],(!over&&!paused&&p.no===turn)?pv.cur[me]:-1,null);
+    const mine=new Set();for(const s of pv.fleet[me])for(const c of s.cells)mine.add(c);
+    return frameOf(pv.target[foe],-1,mine);                               // 내 배(네모) + 상대가 쏜 자리
+  }
+  function renderPvp(){
+    if(!sdk||!sdk.isDotTunes)return;
+    for(const p of players){ if(!present(p.address))continue;           // 빠진 닷패드에는 보내지 않는다
+      try{sdk.sendTo(p.address,encodeFrame(pvpFrame(p)),pvpBraille(p));}catch(e){} }
+  }
+  function flashNotice(p){notice[p.address]=Date.now()+1800;renderPvp();setTimeout(renderPvp,1850);}
+
+  function pvpFire(i){
+    if(paused||Date.now()<tagUntil)return;
+    if(cells[i]!==0){ speak(coord(i)+', '+S('이미 쏜 곳이에요. 다른 칸을 골라요.','already fired. Pick another cell.')); return; }
+    const who=turn, foe=3-who; shots++; pv.shots[who-1]=shots; pv.cur[who-1]=cursor;
+    const sh=shipAt(i); let msg=pname(who)+', '+coord(i)+', ';
+    if(sh){ cells[i]=2; sh.hits++;
+      if(sh.hits>=sh.size){
+        if(allSunk()){ over=true; busy=true; pv.winner=who;
+          beep(523,0.15);setTimeout(()=>beep(659,0.15),150);setTimeout(()=>beep(784,0.28),300);
+          setStatus(msg+S('명중! '+pname(who)+'가 상대 배를 모두 격침해서 이겼어요. 다시 하려면 F1.','hit! '+pname(who)+' sank every ship and wins. Press F1 to play again.'),'over');
+          render(); return; }
+        beep(660,0.14);setTimeout(()=>beep(880,0.2),120);
+        msg+=S('명중, 배 한 척 격침! '+pname(foe)+'의 배 '+left(foe)+'척 남았어요. ','hit and sunk! '+pname(foe)+' has '+left(foe)+' left. ');
+      } else { beep(720,0.16); msg+=S('명중! ','hit! '); }
+    } else { cells[i]=1; beep(200,0.16,'triangle'); msg+=S('빗나감. ','miss. '); }
+    // 쏜 사람은 «적 바다»에 그대로 남아 결과를 만져 볼 수 있다. 다음 사람은 조준할 수 있게 «적 바다»로.
+    turn=foe; pv.view[turn-1]='foe'; loadTurn();
+    setStatus(msg+S(pname(turn)+' 차례예요.',pname(turn)+"'s turn."),'play');
+    sync(false);
+  }
+  function pvpReadStatus(){
+    speak((over?S('게임이 끝났어요. ','Game over. '):S(pname(turn)+' 차례예요. ',pname(turn)+"'s turn. "))+
+      S('남은 배, 1P '+left(1)+'척, 2P '+left(2)+'척.','Ships left: 1P '+left(1)+', 2P '+left(2)+'.'));
+  }
+  function pvpKey(device,keyCode){
+    if(!KeyCodes)return;
+    const p=players.find(x=>x.address===(device&&device.address)); if(!p)return;   // 배정되지 않은 닷패드
+    const K=KeyCodes, me=p.no-1;
+    // 차례와 무관한 키 — 언제든 받는다
+    if(keyCode===K.KeyFunction2){ if(Date.now()<tagUntil)return; pv.view[me]=pv.view[me]==='foe'?'mine':'foe'; renderPvp(); return; } // 적 바다 ↔ 내 바다 (그 닷패드만, 소리 없음)
+    if(keyCode===K.KeyFunction3){ pvpReadStatus(); return; }
+    if(keyCode===K.KeyFunction4){ readBoard(); return; }
+    if(keyCode===K.PanningAll){ pvpHelp(); return; }
+    if(paused){ speak(S('닷패드를 기다리는 중이에요.','Waiting for a DotPad.')); return; }
+    if(Date.now()<tagUntil)return;
+    if(over){ if(keyCode===K.KeyFunction1||keyCode===K.LPF1)newGame(); return; }
+    // 차례에 묶인 키 — 자기 차례가 아니면 무시하고 그 닷패드에만 알린다
+    if(keyCode!==K.PanningLeft&&keyCode!==K.PanningRight&&keyCode!==K.KeyFunction1)return;
+    if(p.no!==turn){ flashNotice(p); return; }
+    if(pv.view[me]!=='foe'){ pv.view[me]='foe'; renderPvp(); if(keyCode===K.KeyFunction1)return; }   // 내 바다를 보던 중이면 먼저 적 바다로 (그 상태로 쏘지는 않는다)
+    if(keyCode===K.KeyFunction1){ fire(cursor); return; }
+    cursor=keyCode===K.PanningRight?Math.min(GRID*GRID-1,cursor+1):Math.max(0,cursor-1);
+    sync(false); speak(coord(cursor)+', '+cellName(cursor)+'.');
+  }
+  function pvpHelp(){ speak(S(
+    '2인 배틀십이에요. 각자 바다에 배 세 척이 숨어 있어요. 번갈아 한 칸씩 쏴서 상대 배를 먼저 다 맞히면 이겨요. 자기 차례에 패닝으로 칸을 옮기고 F1로 쏘세요. F2를 누르면 내 바다와 적 바다를 바꿔 볼 수 있어요. 내 바다에서 네모는 내 배, 꽉 찬 칸은 맞은 곳, 작은 점은 상대가 빗맞힌 곳이에요. F3은 차례와 남은 배, F4는 쏜 자리 읽기예요.',
+    'Two player Battleship. Each sea hides three ships. Take turns firing one cell; sink all of the other fleet to win. On your turn pan to move and press F1 to fire. F2 switches between your sea and the enemy sea. On your sea a box is your ship, a filled cell is a hit, a small dot is a miss. F3 reads the turn and ships left, F4 reads the shots.')); }
+
+  function onDtDevices(devs){
+    for(const p of players){const d=devs.find(x=>x.address===p.address);if(d)p.label=devLabel(d);}
+    if(mode!=='pvp')return;
+    const allIn=players.every(p=>devs.some(d=>d.address===p.address));
+    if(!allIn&&!paused){ paused=true;
+      const gone=players.filter(p=>!devs.some(d=>d.address===p.address)).map(p=>pname(p.no)).join(', ');
+      setStatus(S('게임을 멈췄어요. '+gone+' 닷패드를 기다리는 중이에요.','Paused. Waiting for '+gone+"'s DotPad."),'play'); renderPvp(); }
+    else if(allIn&&paused){ paused=false;
+      setStatus(S('닷패드가 다시 연결됐어요. 이어서 해요. ','DotPad is back. Carry on. ')+(over?'':S(pname(turn)+' 차례예요.',pname(turn)+"'s turn.")),over?'over':'play'); renderPvp(); }
+  }
+
+  // ---- 배정 창 ----
+  let assignBack=null;
+  function fillAssign(){
+    const devs=dtDevices();
+    const opts=devs.map(d=>'<option value="'+d.address.replace(/"/g,'')+'">'+devLabel(d).replace(/[<&]/g,'')+'</option>').join('');
+    asP1.innerHTML=opts;asP2.innerHTML=opts;
+    const has=a=>devs.some(d=>d.address===a);
+    const a1=players[0]&&has(players[0].address)?players[0].address:(devs[0]&&devs[0].address);   // 처음엔 목록 순서대로
+    let a2=players[1]&&has(players[1].address)?players[1].address:null;
+    if(!a2||a2===a1){const o=devs.find(d=>d.address!==a1);a2=o&&o.address;}
+    if(a1)asP1.value=a1;if(a2)asP2.value=a2;asErr.textContent='';
+  }
+  function openAssign(){
+    if(dtDevices().length<2){ setStatus(S('Dot Tunes에 닷패드 2대를 연결해 주세요.','Please connect two DotPads in Dot Tunes.'),'play'); return; }
+    assignBack=document.activeElement;fillAssign();assignEl.hidden=false;
+    const n=dtDevices().length, t1=asP1.options[asP1.selectedIndex].text, t2=asP2.options[asP2.selectedIndex].text;
+    speak(n>2?S('닷패드가 '+n+'대예요. 1P와 2P를 맡을 닷패드를 골라 주세요.',n+' DotPads. Choose one for 1P and one for 2P.')
+             :S('1P는 '+t1+', 2P는 '+t2+'. 바꾸려면 1P·2P 바꾸기를 누르세요.','1P is '+t1+', 2P is '+t2+'. Press swap to switch.'));
+    setTimeout(()=>{try{asP1.focus();}catch(e){}},30);
+  }
+  function closeAssign(){assignEl.hidden=true;try{(assignBack||modeSel).focus();}catch(e){}}
+  function startPvp(){
+    const a1=asP1.value,a2=asP2.value;
+    if(!a1||!a2||a1===a2){asErr.textContent=S('1P와 2P에 서로 다른 닷패드를 골라 주세요.','Choose two different DotPads.');speak(asErr.textContent);return;}
+    const lab=a=>{const d=dtDevices().find(x=>x.address===a);return d?devLabel(d):a;};
+    players=[{no:1,address:a1,label:lab(a1)},{no:2,address:a2,label:lab(a2)}];
+    ensureAudio(); mode='pvp';modeSel.value='pvp';paused=false;notice={};pv.starter=2;closeAssign();
+    over=true; cells=new Array(GRID*GRID).fill(0); ships=[];
+    tagUntil=Date.now()+2200; render();                                   // 배정 확인: 점자 줄에 1P / 2P 만 잠깐
+    setStatus(S('2인 대결. 1P는 '+players[0].label+', 2P는 '+players[1].label+'. 점자 줄에서 1P, 2P를 확인하세요.',
+                'Two player match. 1P is '+players[0].label+', 2P is '+players[1].label+'. Check 1P or 2P on your braille line.'),'play');
+    setTimeout(()=>{tagUntil=0;if(mode==='pvp')pvpNew();},2300);
+  }
+  function exitPvp(silent){
+    mode='cpu';modeSel.value='cpu';players=[];paused=false;notice={};tagUntil=0;
+    place();over=true;busy=false;cursor=0;shots=0;render();
+    setStatus(S('혼자 하기로 돌아왔어요. 시작하려면 시작 버튼이나 엔터를 누르세요.','Back to solo. Press start or Enter to begin.'),'play',!silent);
+  }
+  modeSel.addEventListener('change',()=>{ if(modeSel.value==='pvp'){modeSel.value=mode;openAssign();} else if(mode==='pvp')exitPvp(false); });
+  document.getElementById('asSwap').addEventListener('click',()=>{const a=asP1.value;asP1.value=asP2.value;asP2.value=a;asErr.textContent='';
+    speak(S('1P는 '+asP1.options[asP1.selectedIndex].text+', 2P는 '+asP2.options[asP2.selectedIndex].text+'.','1P is '+asP1.options[asP1.selectedIndex].text+', 2P is '+asP2.options[asP2.selectedIndex].text+'.'));});
+  document.getElementById('asCancel').addEventListener('click',closeAssign);
+  document.getElementById('asStart').addEventListener('click',startPvp);
+  assignEl.addEventListener('keydown',(ev)=>{ev.stopPropagation();if(ev.key==='Escape'){closeAssign();ev.preventDefault();}
+    if(ev.key==='Tab'){const f=[...assignEl.querySelectorAll('select,button')];const i=f.indexOf(document.activeElement);
+      if(ev.shiftKey&&i<=0){f[f.length-1].focus();ev.preventDefault();}else if(!ev.shiftKey&&i===f.length-1){f[0].focus();ev.preventDefault();}}});
 
   // ---- input ----
   document.addEventListener('keydown',(ev)=>{ const k=ev.key; document.body.classList.add('kbd');
@@ -346,6 +563,10 @@
     document.getElementById('dpLbl').textContent='Connect DotPad';
     document.getElementById('hudSunkLbl').textContent='Sunk'; document.getElementById('hudShotLbl').textContent='Shots';
     document.getElementById('helpLbl').textContent='How to play';
+    modeSel.setAttribute('aria-label','Game mode'); modeSel.options[0].text='Solo'; modeSel.options[1].text='2 players (2 DotPads)';
+    document.getElementById('assignTitle').textContent='2 players — assign DotPads';
+    document.getElementById('assignDesc').textContent='One DotPad per player. When you start, each braille line shows 1P or 2P.';
+    document.getElementById('asSwapLbl').textContent='Swap 1P·2P'; document.getElementById('asCancel').textContent='Cancel'; document.getElementById('asStartLbl').textContent='Start match';
     document.getElementById('howtoText').textContent='Arrows move · Space fire · C cell · R ships · B read · H help';
     setStatus('Press start or Enter to begin.','play',false); }
   else { setStatus('시작하려면 시작 버튼이나 엔터를 누르세요.','play',false); }
