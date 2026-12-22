@@ -161,7 +161,17 @@
       pctx.fillStyle=frame[y][x]?'#211d16':'#d9d3c6';
       pctx.beginPath();pctx.arc(px,py,frame[y][x]?rOn:rOff,0,6.2832);pctx.fill();}}
   function renderPad(active,outlineOthers){ if(pinwrap.classList.contains('show')) drawPin(active,outlineOthers);
-    if(!dpConnected||!sdk)return;try{sdk.displayGraphicData(encodeFrame(buildFrame(active,outlineOthers)));sdk.displayTextData(brailleLine());}catch(e){}}
+    if(!dpConnected||!sdk)return;try{
+      if(sdk.isDotTunes&&sdk.hasMonarch){sdk.show(encodeFrame(buildFrame(active,outlineOthers)),brailleLine(),()=>monarchFrame(active,outlineOthers));return;}   // 모나크가 있으면 기기마다 맞는 화면
+      sdk.displayGraphicData(encodeFrame(buildFrame(active,outlineOthers)));sdk.displayTextData(brailleLine());}catch(e){}}
+  // ---- 모나크 (96×40, 글자 줄 없음): 네 구역을 화면 전체로 키우고(구역 하나 47×17핀), 맨 아래 점자 한 줄에 단계 수 ----
+  const MZR=[[0,0,46,16],[49,0,95,16],[0,19,46,35],[49,19,95,35]];
+  function monarchFrame(active,outlineOthers){ const B=dtMod, g=B.newGrid(96,40);
+    const set=(x,y)=>{if(x>=0&&x<96&&y>=0&&y<40)g[y][x]=1;};
+    for(let z=0;z<4;z++){const r=MZR[z]; if(z===active)fillRect(set,r[0],r[1],r[2],r[3]); else if(outlineOthers)outRect(set,r[0],r[1],r[2],r[3]);}
+    B.putBraille(g,0,37,B.number(Math.max(0,round)));
+    return B.encodeGrid(g); }
+  const onMonarch=()=>!!(sdk&&sdk.isDotTunes&&sdk.hasMonarch);   // 모나크는 0.5초보다 빠른 화면 바뀜을 따라오지 못한다 → 재생을 늦춘다
   function padStep(z){ renderPad(z,false); }   // 재생: 켜진 구역 하나만 융기
   function padIdle(){ renderPad(-1,true); }     // 입력 대기: 네 구역 윤곽(위치 파악)
   function padFlat(){ renderPad(-1,false); }    // 전부 내림(단계 사이)
@@ -170,7 +180,7 @@
   function litOn(z){ zoneBtns[z].classList.add('lit'); }
   function litOff(){ zoneBtns.forEach(b=>b.classList.remove('lit')); }
   function flash(z){ ensureAudio(); litOn(z); tone(FREQ[z],0.25); padStep(z);
-    setTimeout(()=>{litOff();padIdle();}, 340); }
+    setTimeout(()=>{litOff();padIdle();}, onMonarch()?600:340); }
 
   function setStatus(t,phase,doSpeak){ statusText.textContent=t; if(phase)statusEl.dataset.phase=phase; if(doSpeak!==false)speak(t); }
   function reduced(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
@@ -183,7 +193,8 @@
   async function playSequence(){
     busy=true; setBtns(true); litOff(); padFlat();
     setStatus(S('잘 듣고 순서를 기억하세요.','Listen and remember the order.'),'watch',false);
-    const P=PACE[speed];
+    let P=PACE[speed];
+    if(onMonarch())P=Object.assign({},P,{dwell:Math.max(P.dwell,700),gap:Math.max(P.gap,550)});   // 모나크: 한 단계에 화면이 두 번 바뀌므로 각각 0.5초 넘게
     await wait(P.lead);
     for(let i=0;i<seq.length;i++){
       const z=seq[i]; litOn(z); ensureAudio(); tone(FREQ[z],P.tone); padStep(z); speak(ZNUM[z]); // 소리+촉각+음성(번호)
@@ -230,7 +241,10 @@
     speak(ZN[cursor]); }
 
   // ---- DotPad ----
-  function handleDotPadKey(keyCode){ if(!KeyCodes)return; document.body.classList.add('kbd');
+  function handleDotPadKey(keyCode,device,detail){ if(!KeyCodes)return; document.body.classList.add('kbd');
+    const mk=dtMod&&dtMod.monarchKey?dtMod.monarchKey(device,keyCode,detail,KeyCodes):{keyCode,dir:null}; keyCode=mk.keyCode; if(!keyCode)return;
+    if(keyCode==='MonarchSpace')keyCode=KeyCodes.PanningAll;                        // 스페이스 = 순서 다시 듣기
+
     if(over){ if(keyCode===KeyCodes.KeyFunction1||keyCode===KeyCodes.LPF1) newGame(); return; }
     switch(keyCode){
       case KeyCodes.KeyFunction1: press(0); break;
@@ -248,7 +262,7 @@
     padMsg=(device,code)=>{ if(code===DataCodes.Connected){dpConnected=true;setDpUI(true);
         setTimeout(()=>{try{sdk.displayAllDown();setTimeout(()=>padIdle(),300);}catch(e){}},200);}
       else if(code===DataCodes.Disconnected){dpConnected=false;setDpUI(false);}};
-    padKey=(device,keyCode)=>handleDotPadKey(keyCode);
+    padKey=(device,keyCode,detail)=>handleDotPadKey(keyCode,device,detail);
     sdk.setCallBack(padMsg,padKey);
     // Dot Tunes(닷패드를 대신 잡아 주는 Windows 앱)가 있으면 연결 단추 없이 그쪽으로 쓴다
     dtMod=await import('./dotpad-sdk/dot-tunes-link.js').catch(()=>null);

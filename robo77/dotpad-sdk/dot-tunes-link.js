@@ -50,6 +50,39 @@ export function putBraille(g, x, y, bytes) {
   }
   return x;
 }
+// ---- 점자 바이트 만들기 (비트 n-1 = 점 n) ----
+/** 점 번호로: dots('14','1235',' ') → [0x09,0x17,0] */
+export const dots = (...cells) => cells.map((c) => (c === ' ' ? 0 : [...c].reduce((b, d) => b | (1 << (d - 1)), 0)));
+const AZ = { a: '1', b: '12', c: '14', d: '145', e: '15', f: '124', g: '1245', h: '125', i: '24', j: '245', k: '13', l: '123', m: '134', n: '1345', o: '135', p: '1234', q: '12345', r: '1235', s: '234', t: '2345', u: '136', v: '1236', w: '2456', x: '1346', y: '13456', z: '1356' };
+/** 영어 소문자·빈칸(무축약) */
+export const letters = (text) => dots(...[...String(text)].map((ch) => AZ[ch] || ' '));
+/** 수: 수표 + 숫자 */
+export const number = (n) => dots('3456', ...[...String(n)].map((d) => AZ['jabcdefghi'[+d]]));
+
+/**
+ * 닷패드 화면(60×40 핀 판)을 모나크 왼쪽에 그대로 두고, 오른쪽 정보 칸(x 63~95, 점자 11칸)에 점자 줄들을 그린 960자.
+ * 닷패드의 글자 줄에 내던 내용을 여기에 낸다. lines: 줄마다 점자 바이트 배열(빈 줄은 [] 또는 null), 줄 간격 5핀(최대 8줄).
+ */
+export function monarchPanel(grid60, lines) {
+  const g = newGrid(MONARCH_W, MONARCH_H);
+  for (let y = 0; y < MONARCH_H && y < grid60.length; y++) for (let x = 0; x < 60; x++) if (grid60[y][x]) g[y][x] = 1;
+  (lines || []).slice(0, 8).forEach((b, i) => { if (b && b.length) putBraille(g, 63, 1 + i * 5, b.slice(0, 11)); });
+  return encodeGrid(g);
+}
+/**
+ * 모나크 키를 게임이 쓰기 쉽게 푼다. k: 키 이벤트(원래 이름 monarchKey 가 들어 있다).
+ * - dir: 십자 키의 방향 [행 변화, 열 변화] (Dot Tunes 는 이전/다음으로 바꿔 보내지만 원래 이름으로 네 방향을 안다). 십자 키가 아니면 null.
+ * - keyCode: 긴 막대 + → LPF1(닷패드의 F1 길게 누르기 — 모나크는 길게 누르기가 안 된다), 점자 키 4점 → PanningAll(패닝 동시 누르기),
+ *   스페이스 → 'MonarchSpace'(게임이 주 동작에 맞춘다), 그 밖의 모나크 전용 키 → null(무시). 닷패드 키는 그대로.
+ */
+export function monarchKey(k, keyCode, detail, KeyCodes) {
+  const m = /_PAD_(UP|DOWN|LEFT|RIGHT)$/.exec((k && k.monarchKey) || '');
+  const dir = m ? ({ UP: [-1, 0], DOWN: [1, 0], LEFT: [0, -1], RIGHT: [0, 1] })[m[1]] : null;
+  if (keyCode === 'MonarchKey') {
+    keyCode = detail === 'PLUS' ? KeyCodes.LPF1 : detail === 'DOT4' ? KeyCodes.PanningAll : detail === 'SPACE' ? 'MonarchSpace' : null;
+  }
+  return { keyCode, dir };
+}
 
 async function ask(path, init) {
   const ctl = new AbortController();
@@ -228,6 +261,18 @@ export async function openDotTunesSdk({ DataCodes }) {
     /** 모나크가 붙어 있는가 / 붙어 있는 모나크들 */
     get hasMonarch() { return link.devices.some(isMonarch); },
     isMonarch,
+    /**
+     * 화면 내기 — 모나크가 없으면 지금처럼 전체에(600자 + 글자 줄), 있으면 기기마다 따로(닷패드 600자+글자 줄 / 모나크 960자).
+     * monarchHex: 960자 문자열 또는 그것을 돌려주는 함수(모나크가 있을 때만 부른다).
+     */
+    show(graphicHex, textHex, monarchHex) {
+      if (!link.devices.some(isMonarch)) { link.send(graphicHex, textHex); return; }
+      let mh = null;
+      for (const d of link.devices) {
+        if (isMonarch(d)) link.sendTo(d.address, mh || (mh = typeof monarchHex === 'function' ? monarchHex() : monarchHex), null);
+        else link.sendTo(d.address, graphicHex, textHex);
+      }
+    },
     /** 모나크 두드림: fn({ address, x, y, double }) — 좌표는 모나크 핀(x 0~95, y 0~39). 돌려준 함수를 부르면 그만 듣는다. */
     onTap(fn) { tapListeners.add(fn); return () => tapListeners.delete(fn); },
     /** 한 닷패드에만 낸다(TARGETS). 닷패드마다 마지막 전체 화면을 따로 들고 있다가 통째로 보낸다. */

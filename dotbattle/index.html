@@ -271,8 +271,8 @@
   function moveOpen(dr,dc){ let[r,c]=rc(cursor);                    // 그 방향의 다음 안 쏜 칸으로 (쏜 칸은 건너뛴다)
     for(r+=dr,c+=dc;r>=0&&r<GRID&&c>=0&&c<GRID;r+=dr,c+=dc){ if(cells[r*GRID+c]===0){ cursor=r*GRID+c; sync(false); speak(coord(cursor)+', '+cellName(cursor)+'.'); return; } }
     speak(S('이쪽으로는 안 쏜 칸이 더 없어요. ','No more open cells this way. ')+coord(cursor)+'.'); }
-  // 모나크에만 있는 키: 스페이스 = 발사(F1), 긴 막대 + = 새 게임(닷패드의 F1 길게 누르기 — 모나크는 길게 누르기가 안 된다)
-  function monarchKeyAs(keyCode,detail){ if(keyCode!=='MonarchKey')return keyCode; return detail==='SPACE'?KeyCodes.KeyFunction1:detail==='PLUS'?KeyCodes.LPF1:null; }
+  // 모나크에만 있는 키: 스페이스 = 발사(F1), 긴 막대 + = 새 게임(닷패드의 F1 길게 누르기 — 모나크는 길게 누르기가 안 된다), 점자 키 4점 = 도움말
+  function monarchKeyAs(keyCode,detail){ if(keyCode!=='MonarchKey')return keyCode; return detail==='SPACE'?KeyCodes.KeyFunction1:detail==='PLUS'?KeyCodes.LPF1:detail==='DOT4'?KeyCodes.PanningAll:null; }   // 점자 키 4점 = 도움말(패닝 동시 누르기)
   // 두드림: 왼쪽 판의 칸을 두드리면 커서만 그 칸으로 옮긴다(발사는 키로). 좌표는 모나크 핀 기준.
   function onTap(t){
     if(!t||t.x>GRID*MCW||t.y>GRID*MCH||over||paused||Date.now()<tagUntil)return;

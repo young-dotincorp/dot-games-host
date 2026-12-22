@@ -189,7 +189,16 @@
     for(let y=0;y<M;y++)for(let x=0;x<N;x++){const px=x*gap+gap/2,py=y*gap+gap/2;
       pctx.fillStyle=frame[y][x]?'#211d16':'#d9d3c6';pctx.beginPath();pctx.arc(px,py,frame[y][x]?rOn:rOff,0,6.2832);pctx.fill();}}
   function renderPad(){ if(pinwrap.classList.contains('show')) drawPin();
-    if(!dpConnected||!sdk)return;try{sdk.displayGraphicData(encodeFrame(buildFrame()));sdk.displayTextData(brailleLine());}catch(e){}}
+    if(!dpConnected||!sdk)return;try{
+      if(sdk.isDotTunes&&sdk.hasMonarch){sdk.show(encodeFrame(buildFrame()),brailleLine(),monarchFrame);return;}   // 모나크가 있으면 기기마다 맞는 화면
+      sdk.displayGraphicData(encodeFrame(buildFrame()));sdk.displayTextData(brailleLine());}catch(e){}}
+  // ---- 모나크 (96×40, 글자 줄 없음): 왼쪽에 미로(닷패드와 같은 크기), 오른쪽 정보 칸에 걸음 수와 내 위치(행·열) ----
+  function monarchFrame(){ const B=dtMod;
+    return B.monarchPanel(buildFrame(),[
+      (LANG==='en'?B.letters('steps'):B.dots('4','234','2','246','26')).concat([0],B.number(steps)),   // 걸음 ⠈⠎⠂⠪⠢
+      B.number(pr+1).concat([0],B.number(pc+1)),                                                        // 내 위치: 행 열
+      over&&steps>0?(LANG==='en'?B.letters('exit'):B.dots('24','136','56','126','1')):null,             // 도착 ⠊⠥⠰⠣⠁
+    ]); }
 
   // ---- screen ----
   function buildMazeCells(){ mazeEl.innerHTML='';
@@ -248,7 +257,11 @@
     if(firstGame){ firstGame=false; tutorial(); } else speak(dirsText(pc,pr)); }
 
   // ---- DotPad ----
-  function handleDotPadKey(keyCode){ if(!KeyCodes)return; document.body.classList.add('kbd');
+  function handleDotPadKey(keyCode,device,detail){ if(!KeyCodes)return; document.body.classList.add('kbd');
+    const mk=dtMod&&dtMod.monarchKey?dtMod.monarchKey(device,keyCode,detail,KeyCodes):{keyCode,dir:null}; keyCode=mk.keyCode; if(!keyCode)return;
+    if(keyCode==='MonarchSpace')keyCode=KeyCodes.PanningLeft;                       // 스페이스 = 지금 위치 듣기
+    if(mk.dir&&!over){ move(mk.dir[1],mk.dir[0]); return; }                         // 모나크 십자 키 = 그 방향으로 한 칸
+
     if(over){ if(keyCode===KeyCodes.KeyFunction1||keyCode===KeyCodes.LPF1) newGame(); return; }
     switch(keyCode){
       case KeyCodes.KeyFunction1: move(0,-1); break;   // 위
@@ -267,7 +280,7 @@
     padMsg=(device,code)=>{ if(code===DataCodes.Connected){dpConnected=true;setDpUI(true);
         setTimeout(()=>{try{sdk.displayAllDown();setTimeout(renderPad,300);}catch(e){}},200);}
       else if(code===DataCodes.Disconnected){dpConnected=false;setDpUI(false);}};
-    padKey=(device,keyCode)=>handleDotPadKey(keyCode);
+    padKey=(device,keyCode,detail)=>handleDotPadKey(keyCode,device,detail);
     sdk.setCallBack(padMsg,padKey);
     // Dot Tunes(닷패드를 대신 잡아 주는 Windows 앱)가 있으면 연결 단추 없이 그쪽으로 쓴다
     dtMod=await import('./dotpad-sdk/dot-tunes-link.js').catch(()=>null);
