@@ -71,17 +71,19 @@ export function monarchPanel(grid60, lines) {
 }
 /**
  * 모나크 키를 게임이 쓰기 쉽게 푼다. k: 키 이벤트(원래 이름 monarchKey 가 들어 있다).
+ * - pad: 어느 쪽 십자 키인지('LEFT'|'RIGHT'), 십자 키가 아니면 null.
  * - dir: 십자 키의 방향 [행 변화, 열 변화] (Dot Tunes 는 이전/다음으로 바꿔 보내지만 원래 이름으로 네 방향을 안다). 십자 키가 아니면 null.
  * - keyCode: 긴 막대 + → LPF1(닷패드의 F1 길게 누르기 — 모나크는 길게 누르기가 안 된다), 점자 키 4점 → PanningAll(패닝 동시 누르기),
  *   스페이스 → 'MonarchSpace'(게임이 주 동작에 맞춘다), 그 밖의 모나크 전용 키 → null(무시). 닷패드 키는 그대로.
  */
 export function monarchKey(k, keyCode, detail, KeyCodes) {
-  const m = /_PAD_(UP|DOWN|LEFT|RIGHT)$/.exec((k && k.monarchKey) || '');
-  const dir = m ? ({ UP: [-1, 0], DOWN: [1, 0], LEFT: [0, -1], RIGHT: [0, 1] })[m[1]] : null;
+  const m = /^(LEFT|RIGHT)_PAD_(UP|DOWN|LEFT|RIGHT)$/.exec((k && k.monarchKey) || '');
+  const dir = m ? ({ UP: [-1, 0], DOWN: [1, 0], LEFT: [0, -1], RIGHT: [0, 1] })[m[2]] : null;
+  const pad = m ? m[1] : null; // 어느 쪽 십자 키인지: 'LEFT' | 'RIGHT'
   if (keyCode === 'MonarchKey') {
     keyCode = detail === 'PLUS' ? KeyCodes.LPF1 : detail === 'DOT4' ? KeyCodes.PanningAll : detail === 'SPACE' ? 'MonarchSpace' : null;
   }
-  return { keyCode, dir };
+  return { keyCode, dir, pad };
 }
 
 async function ask(path, init) {

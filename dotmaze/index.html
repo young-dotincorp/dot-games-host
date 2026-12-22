@@ -260,7 +260,7 @@
   function handleDotPadKey(keyCode,device,detail){ if(!KeyCodes)return; document.body.classList.add('kbd');
     const mk=dtMod&&dtMod.monarchKey?dtMod.monarchKey(device,keyCode,detail,KeyCodes):{keyCode,dir:null}; keyCode=mk.keyCode; if(!keyCode)return;
     if(keyCode==='MonarchSpace')keyCode=KeyCodes.PanningLeft;                       // 스페이스 = 지금 위치 듣기
-    if(mk.dir&&!over){ move(mk.dir[1],mk.dir[0]); return; }                         // 모나크 십자 키 = 그 방향으로 한 칸
+    if(mk.dir&&mk.pad==='LEFT'&&!over){ move(mk.dir[1],mk.dir[0]); return; }        // 모나크 왼쪽 십자 키 = 그 방향으로 한 칸 (오른쪽 십자 키는 위치 듣기·출구 안내)
 
     if(over){ if(keyCode===KeyCodes.KeyFunction1||keyCode===KeyCodes.LPF1) newGame(); return; }
     switch(keyCode){
