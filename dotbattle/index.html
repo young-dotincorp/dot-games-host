@@ -220,7 +220,67 @@
       pctx.beginPath();pctx.arc(px,py,frame[y][x]?rOn:rOff,0,6.2832);pctx.fill();}}
   function renderPad(){ if(pinwrap.classList.contains('show')) drawPin();
     if(mode==='pvp'){ pv.cur[turn-1]=cursor; renderPvp(); return; }
-    if(!dpConnected||!sdk)return;try{sdk.displayGraphicData(encodeFrame(buildFrame()));sdk.displayTextData(brailleLine());}catch(e){}}
+    if(!dpConnected||!sdk)return;
+    try{
+      if(sdk.isDotTunes&&sdk.hasMonarch){ // 모나크가 있으면 기기마다 맞는 화면을 따로 보낸다 (닷패드 600자+글자 줄 / 모나크 960자)
+        const pad=encodeFrame(buildFrame()), bl=brailleLine(); let mh=null;
+        for(const d of sdk.devices){ if(sdk.isMonarch(d))sdk.sendTo(d.address,mh||(mh=monarchSolo()),null); else sdk.sendTo(d.address,pad,bl); }
+        return; }
+      sdk.displayGraphicData(encodeFrame(buildFrame()));sdk.displayTextData(brailleLine());
+    }catch(e){}}
+
+  // ---- 모나크 (96×40, 글자 줄 없음) ----
+  // 왼쪽(x 0~45) 적 바다 · 오른쪽(x 50~95) 내 바다(2인) 또는 정보(혼자) · 맨 아래(y 37~39) 점자 한 줄.
+  // 칸은 가로 9 × 세로 7핀. 꽉 찬 칸 = 명중, 가운데 점 = 빗나감, 네모 = 커서(왼쪽) / 내 배(오른쪽).
+  const MW=96,MH=40,MCW=9,MCH=7,MX2=50,MTY=37;
+  function mBoard(g,ox,st,cur,shipSet){
+    const set=(x,y)=>{if(x>=0&&x<MW&&y>=0&&y<MH)g[y][x]=1;};
+    for(let c=0;c<=GRID;c++)for(let y=0;y<=GRID*MCH;y++)set(ox+c*MCW,y);
+    for(let r=0;r<=GRID;r++)for(let x=0;x<=GRID*MCW;x++)set(ox+x,r*MCH);
+    for(let i=0;i<GRID*GRID;i++){const[r,c]=rc(i);const x0=ox+c*MCW,y0=r*MCH,v=st[i];
+      if(v===2){for(let y=y0+2;y<=y0+5;y++)for(let x=x0+2;x<=x0+7;x++)set(x,y);}
+      else if(v===1){set(x0+4,y0+3);set(x0+5,y0+3);set(x0+4,y0+4);set(x0+5,y0+4);}
+      else if(i===cur||(shipSet&&shipSet.has(i))){for(let x=x0+2;x<=x0+7;x++){set(x,y0+2);set(x,y0+5);}for(let y=y0+2;y<=y0+5;y++){set(x0+2,y);set(x0+7,y);}}
+    }}
+  const numB=(n)=>[B_NUM].concat(String(n).split('').map(d=>B_DIG[d]));
+  const coordB=(i)=>{const[r,c]=rc(i);return numB(r+1).concat([0],numB(c+1));};   // 행 열
+  function monarchSolo(){
+    const g=dtMod.newGrid(MW,MH); mBoard(g,0,cells,over?-1:cursor,null);
+    dtMod.putBraille(g,MX2+1,2,BR.shipsLeft.concat([0],numB(SHIPS.length-sunkCount())));   // 남은 배
+    dtMod.putBraille(g,MX2+1,9,BR.shots.concat([0],numB(shots)));                           // 발사
+    if(!over)dtMod.putBraille(g,0,MTY,coordB(cursor)); else if(ships.length&&allSunk())dtMod.putBraille(g,0,MTY,BR.win);
+    return dtMod.encodeGrid(g);
+  }
+  function monarchPvp(p){
+    const g=dtMod.newGrid(MW,MH), me=p.no-1, foe=1-me;
+    if(Date.now()<tagUntil){ dtMod.putBraille(g,0,MTY,BR.tag[p.no]); return dtMod.encodeGrid(g); }   // 배정 확인: 1P / 2P 만
+    const mine=new Set();for(const s of pv.fleet[me])for(const c of s.cells)mine.add(c);
+    const myTurn=!over&&!paused&&p.no===turn;
+    mBoard(g,0,pv.target[me],myTurn?pv.cur[me]:-1,null);          // 왼쪽: 적 바다(내가 쏜 자리)
+    mBoard(g,MX2,pv.target[foe],-1,mine);                          // 오른쪽: 내 바다(내 배 + 상대가 쏜 자리)
+    if(paused)dtMod.putBraille(g,0,MTY,BR.wait);
+    else if((notice[p.address]||0)>Date.now())dtMod.putBraille(g,0,MTY,BR.notYou);
+    else{
+      dtMod.putBraille(g,0,MTY,BR.foe.concat(myTurn?[0].concat(coordB(pv.cur[me])):[]));
+      dtMod.putBraille(g,MX2+1,MTY,BR.mine.concat([0],over?(pv.winner===p.no?BR.win:BR.lose):(p.no===turn?BR.myTurn:BR.theirTurn)));
+    }
+    return dtMod.encodeGrid(g);
+  }
+  // 십자 키: Dot Tunes 는 이전/다음(Panning)으로 바꿔 보내지만, 원래 이름(monarchKey: LEFT_PAD_UP 등)으로 네 방향을 안다.
+  function padDir(device){ const m=/_PAD_(UP|DOWN|LEFT|RIGHT)$/.exec((device&&device.monarchKey)||''); return m?({UP:[-1,0],DOWN:[1,0],LEFT:[0,-1],RIGHT:[0,1]})[m[1]]:null; }
+  function moveOpen(dr,dc){ let[r,c]=rc(cursor);                    // 그 방향의 다음 안 쏜 칸으로 (쏜 칸은 건너뛴다)
+    for(r+=dr,c+=dc;r>=0&&r<GRID&&c>=0&&c<GRID;r+=dr,c+=dc){ if(cells[r*GRID+c]===0){ cursor=r*GRID+c; sync(false); speak(coord(cursor)+', '+cellName(cursor)+'.'); return; } }
+    speak(S('이쪽으로는 안 쏜 칸이 더 없어요. ','No more open cells this way. ')+coord(cursor)+'.'); }
+  // 모나크에만 있는 키: 스페이스 = 발사(F1), 긴 막대 + = 새 게임(닷패드의 F1 길게 누르기 — 모나크는 길게 누르기가 안 된다)
+  function monarchKeyAs(keyCode,detail){ if(keyCode!=='MonarchKey')return keyCode; return detail==='SPACE'?KeyCodes.KeyFunction1:detail==='PLUS'?KeyCodes.LPF1:null; }
+  // 두드림: 왼쪽 판의 칸을 두드리면 커서만 그 칸으로 옮긴다(발사는 키로). 좌표는 모나크 핀 기준.
+  function onTap(t){
+    if(!t||t.x>GRID*MCW||t.y>GRID*MCH||over||paused||Date.now()<tagUntil)return;
+    const i=Math.min(GRID-1,(t.y/MCH)|0)*GRID+Math.min(GRID-1,(t.x/MCW)|0);
+    if(mode==='pvp'){ const p=players.find(x=>x.address===t.address); if(!p)return; if(p.no!==turn){ flashNotice(p); return; } }
+    if(cells[i]!==0){ speak(coord(i)+', '+cellName(i)+'.'); return; }   // 쏜 칸으로는 커서를 옮기지 않는다
+    cursor=i; sync(false); speak(coord(cursor)+', '+cellName(cursor)+'.');
+  }
 
   // ---- board (screen) ----
   function buildCells(){ boardEl.innerHTML='';
@@ -312,7 +372,9 @@
   function panCursor(dir){ const n=nextOpen(cursor,dir);
     if(n<0){ speak(S('이쪽으로는 안 쏜 칸이 더 없어요. ','No more open cells this way. ')+coord(cursor)+'.'); return; }
     cursor=n; sync(false); speak(coord(cursor)+', '+cellName(cursor)+'.'); }
-  function handleDotPadKey(keyCode){ if(!KeyCodes)return; document.body.classList.add('kbd');
+  function handleDotPadKey(keyCode,device,detail){ if(!KeyCodes)return; document.body.classList.add('kbd');
+    keyCode=monarchKeyAs(keyCode,detail); if(!keyCode)return;
+    const dir=padDir(device); if(dir&&!over){ moveOpen(dir[0],dir[1]); return; }
     if(over){ if(keyCode===KeyCodes.KeyFunction1||keyCode===KeyCodes.LPF1) newGame(); return; }
     switch(keyCode){
       case KeyCodes.PanningRight: panCursor(1); break;
@@ -331,7 +393,7 @@
     padMsg=(device,code)=>{ if(code===DataCodes.Connected){dpConnected=true;setDpUI(true);
         setTimeout(()=>{try{sdk.displayAllDown();setTimeout(renderPad,300);}catch(e){}},200);}
       else if(code===DataCodes.Disconnected){dpConnected=false;setDpUI(false);}};
-    padKey=(device,keyCode)=>{ if(mode==='pvp')pvpKey(device,keyCode); else handleDotPadKey(keyCode); };
+    padKey=(device,keyCode,detail)=>{ if(mode==='pvp')pvpKey(device,keyCode,detail); else handleDotPadKey(keyCode,device,detail); };
     sdk.setCallBack(padMsg,padKey);
     // Dot Tunes(닷패드를 대신 잡아 주는 Windows 앱)가 있으면 연결 단추 없이 그쪽으로 쓴다
     dtMod=await import('./dotpad-sdk/dot-tunes-link.js').catch(()=>null);
@@ -341,7 +403,7 @@
     const a=await dtMod.openDotTunesSdk({DataCodes});if(!a)return false;
     if(directSdk.getConnectedDevices().length){a.close();return false;}
     sdk=a;sdk.setCallBack(padMsg,padKey);
-    offDevices=sdk.onDevices(onDtDevices);
+    { const a=sdk.onDevices(onDtDevices), b=sdk.onTap(onTap); offDevices=()=>{a();b();}; }
     if(!sdk.connected)setDpUI(false); // 0대여도 Dot Tunes 모드로 — «기다리는 중», 직접 연결은 하지 않는다
     return true;}
   function setDpUI(on){ dpBtn.dataset.on=on?'1':'0'; document.getElementById('dpLbl').textContent=on?S('닷패드 연결됨','DotPad connected'):(sdk&&sdk.isDotTunes?S('닷패드 기다리는 중','Waiting for DotPad'):S('닷패드 연결','Connect DotPad'));
@@ -375,7 +437,7 @@
   const BR=LANG==='en'?{
     tag:{1:br('3456','1').concat(en('p')),2:br('3456','12').concat(en('p'))},
     foe:en('foe sea'),mine:en('my sea'),myTurn:en('go'),theirTurn:en('wait'),notYou:en('not your turn'),
-    win:en('win'),lose:en('lose'),wait:en('paused'),
+    win:en('win'),lose:en('lose'),wait:en('paused'),shipsLeft:en('ships'),shots:en('shots'),
   }:{
     tag:{1:br('3456','1','356','6','1234','256'),2:br('3456','12','356','6','1234','256')},   // 1P / 2P
     foe:br('46','1456',' ','45','24'),                       // 적 바다  ⠨⠹ ⠘⠊
@@ -386,6 +448,8 @@
     win:br('135','4','135','26'),                            // 이김
     lose:br('46','135','26'),                                // 짐
     wait:br('4','135','24','5','135','14','1356',' ','46','134','2356'), // 기다리는 중
+    shipsLeft:br('14','26','1356',' ','45','1235'),          // 남은 배  ⠉⠢⠵ ⠘⠗
+    shots:br('45','2','123'),                                // 발사   ⠘⠂⠇
   };
   const toHex=(c)=>{const a=c.slice(0,20);while(a.length<20)a.push(0);return a.map(b=>(b<16?'0':'')+b.toString(16)).join('');};
   const modeSel=document.getElementById('mode'), assignEl=document.getElementById('assign');
@@ -394,6 +458,7 @@
   function dtDevices(){return (sdk&&sdk.isDotTunes)?sdk.devices:[];}
   function devLabel(d){return d.alias||d.name||d.address;}
   function present(a){return dtDevices().some(d=>d.address===a);}
+  function isMon(a){const d=dtDevices().find(x=>x.address===a);return !!(d&&d.model==='monarch');}
   const left=(no)=>pv.fleet[no-1].filter(s=>s.hits<s.size).length;   // no 번 사람에게 남은 배
 
   function loadTurn(){ cells=pv.target[turn-1]; ships=pv.fleet[2-turn]; cursor=pv.cur[turn-1]; shots=pv.shots[turn-1];
@@ -428,7 +493,7 @@
   function renderPvp(){
     if(!sdk||!sdk.isDotTunes)return;
     for(const p of players){ if(!present(p.address))continue;           // 빠진 닷패드에는 보내지 않는다
-      try{sdk.sendTo(p.address,encodeFrame(pvpFrame(p)),pvpBraille(p));}catch(e){} }
+      try{ if(isMon(p.address))sdk.sendTo(p.address,monarchPvp(p),null); else sdk.sendTo(p.address,encodeFrame(pvpFrame(p)),pvpBraille(p)); }catch(e){} }
   }
   function flashNotice(p){notice[p.address]=Date.now()+1800;renderPvp();setTimeout(renderPvp,1850);}
 
@@ -456,12 +521,13 @@
     speak((over?S('게임이 끝났어요. ','Game over. '):S(pname(turn)+' 차례예요. ',pname(turn)+"'s turn. "))+
       S('남은 배, 1P '+left(1)+'척, 2P '+left(2)+'척.','Ships left: 1P '+left(1)+', 2P '+left(2)+'.'));
   }
-  function pvpKey(device,keyCode){
+  function pvpKey(device,keyCode,detail){
     if(!KeyCodes)return;
     const p=players.find(x=>x.address===(device&&device.address)); if(!p)return;   // 배정되지 않은 닷패드
-    const K=KeyCodes, me=p.no-1;
+    const K=KeyCodes, me=p.no-1, onMonarch=isMon(p.address);
+    keyCode=monarchKeyAs(keyCode,detail); if(!keyCode)return;
     // 차례와 무관한 키 — 언제든 받는다
-    if(keyCode===K.KeyFunction2){ if(Date.now()<tagUntil)return; pv.view[me]=pv.view[me]==='foe'?'mine':'foe'; renderPvp(); return; } // 적 바다 ↔ 내 바다 (그 닷패드만, 소리 없음)
+    if(keyCode===K.KeyFunction2){ if(Date.now()<tagUntil||onMonarch)return; /* 모나크는 두 바다가 한 화면에 있다 */ pv.view[me]=pv.view[me]==='foe'?'mine':'foe'; renderPvp(); return; } // 적 바다 ↔ 내 바다 (그 닷패드만, 소리 없음)
     if(keyCode===K.KeyFunction3){ pvpReadStatus(); return; }
     if(keyCode===K.KeyFunction4){ readBoard(); return; }
     if(keyCode===K.PanningAll){ pvpHelp(); return; }
@@ -471,8 +537,9 @@
     // 차례에 묶인 키 — 자기 차례가 아니면 무시하고 그 닷패드에만 알린다
     if(keyCode!==K.PanningLeft&&keyCode!==K.PanningRight&&keyCode!==K.KeyFunction1)return;
     if(p.no!==turn){ flashNotice(p); return; }
-    if(pv.view[me]!=='foe'){ pv.view[me]='foe'; renderPvp(); if(keyCode===K.KeyFunction1)return; }   // 내 바다를 보던 중이면 먼저 적 바다로 (그 상태로 쏘지는 않는다)
+    if(!onMonarch&&pv.view[me]!=='foe'){ pv.view[me]='foe'; renderPvp(); if(keyCode===K.KeyFunction1)return; }   // 내 바다를 보던 중이면 먼저 적 바다로 (그 상태로 쏘지는 않는다)
     if(keyCode===K.KeyFunction1){ fire(cursor); return; }
+    const dir=padDir(device); if(dir){ moveOpen(dir[0],dir[1]); return; }
     panCursor(keyCode===K.PanningRight?1:-1);
   }
   function pvpHelp(){ speak(S(

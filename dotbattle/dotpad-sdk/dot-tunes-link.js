@@ -4,7 +4,12 @@
 // 명세: 작업 요청 — 닷 게임즈의 게임을 Dot Tunes 로 연결하기 (2026-12-07)
 //   GET  /connect  닷패드 목록 (app === 'dot-tunes' 이면 Dot Tunes)
 //   POST /send     화면 내기 (GRAPHIC_HEX / TEXT_HEX — SDK 에 주던 hex 그대로)
-//   GET  /events   SSE: devices(기기 변화) · key(키 입력, SDK 키 콜백과 같은 값)
+//   GET  /events   SSE: devices(기기 변화) · key(키 입력, SDK 키 콜백과 같은 값) · tap(모나크 두드림)
+//
+// 모나크(HumanWare Monarch, Dot Tunes 0.3.0+): 기기 목록에 model === 'monarch' 로 온다. 핀 96×40(48×10셀), 점자 글자 줄 없음.
+//   - 모나크는 GRAPHIC_HEX 960자(꽉 차게) 또는 600자(가운데)만 받는다 → 전체 보내기(send)는 늘 600자로 내고,
+//     모나크에 맞춘 화면은 sendTo(모나크 주소, 960자)로 따로 보낸다. 닷패드에 960자가 가지 않는다.
+//   - 키는 닷패드 키로 바뀌어 온다. 닷패드에 없는 키는 keyCode 'MonarchKey'(detail: PLUS·SPACE·…), 원래 이름은 monarchKey.
 //
 // 이 파일은 저장소 루트 shared/ 가 원본이고, 각 게임의 dotpad-sdk/ 에 같은 내용으로 복사해 둔다
 // (게임 폴더마다 SDK 를 따로 두는 기존 방식과 맞춤). 고칠 때는 shared/ 를 고치고
@@ -13,6 +18,38 @@
 export const DOT_TUNES_BASE = 'http://127.0.0.1:8291';
 const GRAPHIC_DEFAULT = 300; // 320 기준 30×10셀
 const TEXT_DEFAULT = 20;
+
+export const isMonarch = (d) => !!d && d.model === 'monarch';
+export const MONARCH_W = 96, MONARCH_H = 40;
+
+// ---- 핀 그림 도우미 (닷패드 60×40 · 모나크 96×40 공용) ----
+/** 빈 핀 판. g[y][x] = 1 이면 핀이 올라온다. */
+export function newGrid(w, h) { return Array.from({ length: h }, () => new Uint8Array(w)); }
+/** 핀 판 → hex (셀 2×4핀 = 1바이트, 줄 우선). 60×40 → 600자, 96×40 → 960자. */
+export function encodeGrid(g) {
+  const h = g.length, w = g[0].length; let out = '';
+  for (let cy = 0; cy < h; cy += 4) for (let cx = 0; cx < w; cx += 2) {
+    let b = 0;
+    for (let u = 0; u < 2; u++) for (let p = 0; p < 4; p++) if (g[cy + p] && g[cy + p][cx + u]) b |= 1 << (u * 4 + p);
+    out += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return out;
+}
+/**
+ * 그림 영역에 점자를 그린다 (모나크에는 글자 줄이 없다). bytes: 칸마다 1바이트(비트 n-1 = 점 n, 점 1~6).
+ * 모나크는 핀 간격이 다 같아서 칸 사이를 직접 띄운다 — 가로 3핀마다 한 칸, 한 줄은 세로 3핀(줄 간격까지 4핀).
+ * @returns 다음 칸의 x
+ */
+export function putBraille(g, x, y, bytes) {
+  for (const b of bytes) {
+    for (let n = 0; n < 6; n++) if (b & (1 << n)) {
+      const px = x + (n > 2 ? 1 : 0), py = y + (n % 3);
+      if (g[py] && px >= 0 && px < g[py].length) g[py][px] = 1;
+    }
+    x += 3;
+  }
+  return x;
+}
 
 async function ask(path, init) {
   const ctl = new AbortController();
@@ -52,7 +89,7 @@ const fit = (hex, cells) => {
  * Dot Tunes 가 없으면 null.
  * @returns {Promise<null | { devices, send(graphicHex, textHex), allUp(), allDown(), status(), close() }>}
  */
-export async function openDotTunes({ onKey, onDevices } = {}) {
+export async function openDotTunes({ onKey, onDevices, onTap } = {}) {
   const first = await ask('/connect');
   if (!first || first.app !== 'dot-tunes') return null;
 
@@ -68,6 +105,9 @@ export async function openDotTunes({ onKey, onDevices } = {}) {
 
   const es = new EventSource(DOT_TUNES_BASE + '/events');
   es.addEventListener('devices', (e) => { try { setDevices(JSON.parse(e.data).devices); } catch (_) {} });
+  es.addEventListener('tap', (e) => {
+    try { const t = JSON.parse(e.data); if (!closed && onTap) onTap(t); } catch (_) {}
+  });
   es.addEventListener('key', (e) => {
     try {
       const k = JSON.parse(e.data);
@@ -116,13 +156,19 @@ export async function openDotTunes({ onKey, onDevices } = {}) {
     const scr = screens.get(address);
     if (scr && !closed) { scr.dirty = true; if (!inFlight) queueMicrotask(pump); }
   }
+  // 전체 보내기('')는 닷패드 크기(600자)로 낸다 — 모나크는 600자를 가운데에 놓고, 닷패드에는 960자가 가지 않는다.
   const sizes = (address) => {
-    const d = (address && devices.find((x) => x.address === address)) || devices[0] || {};
+    const d = address ? (devices.find((x) => x.address === address) || {}) : (devices.find((x) => !isMonarch(x)) || {});
+    if (isMonarch(d)) {
+      const len = String((screens.get(address) || {}).g || '').length;
+      return { g: len > 600 ? 480 : 300, t: TEXT_DEFAULT }; // 960자(꽉 차게) 아니면 600자(가운데)
+    }
     return {
       g: (d.graphicCols && d.graphicLines) ? d.graphicCols * d.graphicLines : GRAPHIC_DEFAULT,
       t: d.brailleCells || TEXT_DEFAULT,
     };
   };
+  const hasMonarch = () => devices.some(isMonarch);
 
   return {
     get devices() { return devices; },
@@ -130,8 +176,9 @@ export async function openDotTunes({ onKey, onDevices } = {}) {
     send,
     sendTo,
     resend,
-    allUp() { const s = sizes(); send('ff'.repeat(s.g), 'ff'.repeat(s.t)); },
-    allDown() { const s = sizes(); send('00'.repeat(s.g), '00'.repeat(s.t)); }, // '00' 으로 채운 전체 화면
+    // 모나크가 있으면 전체 올림·내림(깜박임)은 하지 않는다 — 빠른 화면 바뀜을 따라오지 못하고, 다음 화면이 곧 덮는다.
+    allUp() { if (hasMonarch()) return; const s = sizes(); send('ff'.repeat(s.g), 'ff'.repeat(s.t)); },
+    allDown() { if (hasMonarch()) return; const s = sizes(); send('00'.repeat(s.g), '00'.repeat(s.t)); }, // '00' 으로 채운 전체 화면
     status: dotTunesStatus,
     close() { closed = true; screens.clear(); try { es.close(); } catch (e) {} },
   };
@@ -155,9 +202,11 @@ export async function openDotTunesSdk({ DataCodes }) {
     wasOn = on;
     msgCb(devs[0] || null, on ? DataCodes.Connected : DataCodes.Disconnected, '');
   };
+  const tapListeners = new Set();
   const link = await openDotTunes({
     onKey: (keyCode, detail, k) => { if (keyCb) keyCb(k, keyCode, detail); },
     onDevices: emit,
+    onTap: (t) => { for (const fn of tapListeners) { try { fn(t); } catch (_) {} } },
   });
   if (!link) return null;
 
@@ -176,6 +225,11 @@ export async function openDotTunesSdk({ DataCodes }) {
     get devices() { return link.devices.slice(); },
     /** 닷패드 목록이 바뀔 때마다 부른다. 돌려준 함수를 부르면 그만 듣는다. */
     onDevices(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** 모나크가 붙어 있는가 / 붙어 있는 모나크들 */
+    get hasMonarch() { return link.devices.some(isMonarch); },
+    isMonarch,
+    /** 모나크 두드림: fn({ address, x, y, double }) — 좌표는 모나크 핀(x 0~95, y 0~39). 돌려준 함수를 부르면 그만 듣는다. */
+    onTap(fn) { tapListeners.add(fn); return () => tapListeners.delete(fn); },
     /** 한 닷패드에만 낸다(TARGETS). 닷패드마다 마지막 전체 화면을 따로 들고 있다가 통째로 보낸다. */
     sendTo(address, graphicHex, textHex) { link.sendTo(address, graphicHex, textHex); },
     displayGraphicData(hex) { link.send(hex, null); },
