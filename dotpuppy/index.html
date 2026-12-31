@@ -114,7 +114,7 @@
     <!-- 시작 전: 게임 설정 -->
     <form class="setup" id="setup" aria-labelledby="setupTitle">
       <h2 id="setupTitle">길 잃은 강아지를 우리 집으로</h2>
-      <p class="lead" id="setupLead">강아지가 골목을 계속 돌아다녀요. 차례마다 주사위가 정한 문 하나를 돌려 길을 바꾸고, 강아지를 내 집으로 데려오세요.</p>
+      <p class="lead" id="setupLead">강아지가 골목을 계속 돌아다녀요. 내 차례에 문 하나를 돌려 길을 바꾸고, 강아지를 내 집으로 데려오세요.</p>
       <fieldset>
         <legend id="lgCount">인원</legend>
         <div class="seg" id="segCount">
@@ -181,9 +181,9 @@
   // ============================================================
   // 닷 멍멍 골목 — 길 잃은 강아지를 내 집으로
   //   판: 6×4칸 골목. 안쪽 모퉁이 15곳에 문이 하나씩 달려 있고, 문은 모퉁이를 축으로 90도씩 돈다.
-  //   강아지는 몇 초마다 한 칸씩 스스로 움직인다(느린 실시간). 차례인 사람은 주사위가 정한 종류의 문 하나를 돌린다.
+  //   강아지는 몇 초마다 한 칸씩 스스로 움직인다(느린 실시간). 차례인 사람은 문 하나를 돌린다.
   //   강아지가 내 집(모서리 칸)에 들어오면 1점. 정한 점수를 먼저 얻으면 이긴다.
-  //   문 종류 3가지: 나무문(가는 실선) · 철문(굵은 선) · 밧줄(점선) — 닷패드에서 손으로 구분된다.
+  //   문은 모두 같은 종류(가는 실선) — 종류를 나누면 손으로 판을 살피기 어렵다.
   // ============================================================
   const N=60,M=40, COLS=6, ROWS=4;
   const XS=[0,10,20,30,40,50,59], YS=[0,10,20,30,39];      // 닷패드 핀 좌표의 세로줄·가로줄
@@ -246,7 +246,7 @@
 
   // ---------- 판 ----------
   const gk=(i,j)=>(j-1)*5+(i-1);                 // 모퉁이(i 1~5, j 1~3) → 문 번호 0~14
-  function makeGates(mapIdx){ const a=[]; for(let j=1;j<=3;j++)for(let i=1;i<=5;i++)a.push({i,j,dir:MAPS[mapIdx].dir(i,j)&3,type:TYPES[(i+2*j)%3]}); return a; }
+  function makeGates(mapIdx){ const a=[]; for(let j=1;j<=3;j++)for(let i=1;i<=5;i++)a.push({i,j,dir:MAPS[mapIdx].dir(i,j)&3,type:'wood'}); return a; }
   const gateAt=(gates,i,j)=>(i>=1&&i<=5&&j>=1&&j<=3)?gates[gk(i,j)]:null;
   // (c,r)과 (c+1,r) 사이가 막혔나 / (c,r)과 (c,r+1) 사이가 막혔나
   function blockedV(gates,c,r){ const a=gateAt(gates,c+1,r), b=gateAt(gates,c+1,r+1); return !!((a&&a.dir===2)||(b&&b.dir===0)); }
@@ -293,12 +293,12 @@
 
   function nextTurn(timeout,prefix){
     G.turn=(G.turn+1)%G.players.length; G.token++;
-    const r=Math.random()*4|0; G.die=r<3?TYPES[r]:'any'; G.stepsLeft=TURN_STEPS;
+    G.die='any'; G.stepsLeft=TURN_STEPS;   // 문은 모두 같은 종류 — 아무 문이나 하나 돌린다
     const list=allowedList(); if(!list.includes(cursor)){ const cur=G.gates[cursor]; list.sort((a,b)=>gDist(G.gates[a],cur)-gDist(G.gates[b],cur)); cursor=list[0]; }
     sfxTurn();
     const who=pName(G.turn)+(G.players[G.turn].type==='cpu'?S(' 컴퓨터',' computer'):'');
-    // 안내는 짧게: 누구 차례인지와 돌릴 수 있는 문 종류만
-    setStatus((prefix||'')+(timeout?S('시간 초과. ','Time up. '):'')+S(who+', '+typeName(G.die)+'.',who+', '+typeName(G.die)+'.'),'play');
+    // 안내는 짧게: 누구 차례인지만
+    setStatus((prefix||'')+(timeout?S('시간 초과. ','Time up. '):'')+S(who+' 차례.',who+"'s turn."),'play');
     render();
     clearTimeout(cpuTimer);
     if(G.players[G.turn].type==='cpu'){ const tk=G.token; cpuTimer=setTimeout(()=>{ if(G&&G.token===tk&&!G.over&&!G.paused)cpuAct(); },Math.min(1800,G.stepMs*0.6)); }
@@ -356,7 +356,7 @@
     if(!G||G.over)return; G.paused=!G.paused; pauseBtn.setAttribute('aria-pressed',String(G.paused));
     $('pauseLbl').textContent=G.paused?S('계속','Resume'):S('멈춤','Pause');
     if(G.paused){ clearTimeout(tickTimer); clearTimeout(cpuTimer); dogOn=true; setStatus(S('멈췄어요. 판을 천천히 만져 보세요.','Paused. Take your time to feel the board.'),'pause'); render(); }
-    else { setStatus(S('다시 시작. '+pName(G.turn)+', '+typeName(G.die)+'.','Resumed. '+pName(G.turn)+', '+typeName(G.die)+'.'),'play'); schedule();
+    else { setStatus(S('다시 시작. '+pName(G.turn)+' 차례.','Resumed. '+pName(G.turn)+"'s turn."),'play'); schedule();
       if(G.players[G.turn].type==='cpu'){ const tk=G.token; cpuTimer=setTimeout(()=>{ if(G&&G.token===tk&&!G.over&&!G.paused)cpuAct(); },1200); } }
   }
   function backToSetup(){ stopTimers(); G=null; boardEl.hidden=true; hud.hidden=true; pauseBtn.hidden=true; setupEl.hidden=false;
@@ -366,11 +366,11 @@
   function sayDog(){ if(!G)return; const d=G.dog; speak(G.hold>0?S('강아지가 곧 가운데에서 다시 나와요.','The puppy is about to start again from the middle.'):S('강아지는 '+cellName(d.c,d.r)+', '+dirName(d.d)+'으로 가요.','Puppy at '+cellName(d.c,d.r)+', heading '+dirName(d.d)+'.')); }
   function sayStatus(){ if(!G){ speak(statusText.textContent); return; }
     const sc=G.players.map((p,i)=>pName(i)+' '+p.score).join(', ');
-    speak((G.over?S(pName(G.winner)+'가 이겼어요. ',pName(G.winner)+' won. '):S(pName(G.turn)+' 차례, '+typeName(G.die)+'. ',pName(G.turn)+"'s turn, "+typeName(G.die)+'. '))+S('점수 ','Score ')+sc+'.'); }
-  function sayGate(k){ const g=G.gates[k]; speak(S((k+1)+'번 '+typeName(g.type)+', '+dirName(g.dir),'Gate '+(k+1)+', '+typeName(g.type)+', '+dirName(g.dir))+(allowed(k)?'.':S(', 지금은 못 돌려요.',', cannot be turned now.'))); }
+    speak((G.over?S(pName(G.winner)+'가 이겼어요. ',pName(G.winner)+' won. '):S(pName(G.turn)+' 차례. ',pName(G.turn)+"'s turn. "))+S('점수 ','Score ')+sc+'.'); }
+  function sayGate(k){ const g=G.gates[k]; speak(S((k+1)+'번 문, '+dirName(g.dir)+'.','Gate '+(k+1)+', '+dirName(g.dir)+'.')); }
   function tutorial(){ speak(S(
-    '멍멍 골목이에요. 길 잃은 강아지가 골목을 계속 돌아다녀요. 골목 모퉁이마다 문이 하나씩 있고, 문을 돌리면 길이 막히거나 열려요. 차례가 되면 주사위가 나무문, 철문, 밧줄 가운데 하나를 정해 줘요. 그 종류의 문 하나를 골라 돌리면 차례가 넘어가요. 강아지가 내 집에 들어오면 일 점이에요. 닷패드에서는 가는 선이 나무문, 굵은 선이 철문, 점선이 밧줄이고, 깜빡이는 네모가 강아지, 모서리의 빈 네모가 집이에요. 패닝 키로 문을 고르고 F1은 시계 방향, F2는 반시계 방향으로 돌려요. F3은 강아지 위치, F4는 차례와 점수예요. F1을 길게 누르면 잠깐 멈춰요.',
-    'Puppy Alley. A lost puppy keeps wandering the alleys. Every corner has a gate, and turning a gate opens or blocks a path. On your turn the die picks wooden gate, iron gate or rope. Choose one gate of that kind and turn it; then the turn passes. When the puppy walks into your home you score a point. On the DotPad a thin line is a wooden gate, a thick line is an iron gate and a dotted line is a rope; the blinking square is the puppy and the hollow squares in the corners are homes. Pan to choose a gate, F1 turns it clockwise and F2 counter-clockwise. F3 reads where the puppy is, F4 reads the turn and score. Hold F1 to pause.')); }
+    '멍멍 골목이에요. 길 잃은 강아지가 골목을 계속 돌아다녀요. 골목 모퉁이마다 문이 하나씩 있고, 문을 돌리면 길이 막히거나 열려요. 내 차례에 문 하나를 골라 돌리면 차례가 넘어가요. 강아지가 내 집에 들어오면 일 점이에요. 닷패드에서는 선이 문이고, 깜빡이는 네모가 강아지, 모서리의 빈 네모가 집이에요. 패닝 키로 문을 고르고 F1은 시계 방향, F2는 반시계 방향으로 돌려요. F3은 강아지 위치, F4는 차례와 점수예요. F1을 길게 누르면 잠깐 멈춰요.',
+    'Puppy Alley. A lost puppy keeps wandering the alleys. Every corner has a gate, and turning a gate opens or blocks a path. On your turn choose one gate and turn it; then the turn passes. When the puppy walks into your home you score a point. On the DotPad the lines are gates, the blinking square is the puppy and the hollow squares in the corners are homes. Pan to choose a gate, F1 turns it clockwise and F2 counter-clockwise. F3 reads where the puppy is, F4 reads the turn and score. Hold F1 to pause.')); }
 
   // ---------- 커서 ----------
   function moveList(delta){ if(!human())return; const list=allowedList(); let p=list.indexOf(cursor); p=p<0?0:(p+delta+list.length)%list.length; setCursor(list[p]); }
@@ -409,14 +409,13 @@
       ln.classList.toggle('off',!allowed(k)&&!G.over);
       posts[k].classList.toggle('sel',k===cursor&&human());
       const b=gateBtn(k); b.tabIndex=k===cursor?0:-1; b.setAttribute('aria-disabled',String(!(allowed(k)&&human())));
-      b.setAttribute('aria-label',S((k+1)+'번 '+typeName(g.type)+', '+dirName(g.dir)+(allowed(k)?'':', 지금은 못 돌림'),'Gate '+(k+1)+', '+typeName(g.type)+', pointing '+dirName(g.dir)+(allowed(k)?'':', not available now'))); });
+      b.setAttribute('aria-label',S((k+1)+'번 문, '+dirName(g.dir),'Gate '+(k+1)+', pointing '+dirName(g.dir))); });
     const dg=$('dog'); dg.style.display=G.hold>0?'none':''; dg.setAttribute('transform','translate('+(G.dog.c*100+50)+','+(G.dog.r*100+50)+') rotate('+(G.dog.d*90)+')');
     // 점수판
     hud.textContent='';
     G.players.forEach((p,i)=>{ const li=document.createElement('li'); if(i===G.turn&&!G.over)li.className='turn';
       li.innerHTML='<span class="sw" style="background:'+PCOL[i]+'" aria-hidden="true"></span><span>'+pName(i)+' '+(p.type==='cpu'?S('컴퓨터','CPU'):S('사람','Human'))+'</span><b>'+p.score+'/'+G.goal+'</b>'+(i===G.turn&&!G.over?'<span class="sr">'+S(', 지금 차례',', current turn')+'</span>':'');
       hud.appendChild(li); });
-    if(!G.over){ const li=document.createElement('li'); li.className='die'; li.dataset.type=G.die; li.innerHTML='<span class="gate" aria-hidden="true"></span><span>'+S('이번 문: ','Turn: ')+typeName(G.die)+'</span>'; hud.appendChild(li); }
     renderPad();
   }
 
@@ -425,17 +424,18 @@
   const AZ={a:'1',b:'12',c:'14',d:'145',e:'15',f:'124',g:'1245',h:'125',i:'24',j:'245',k:'13',l:'123',m:'134',n:'1345',o:'135',p:'1234',q:'12345',r:'1235',s:'234',t:'2345',u:'136',v:'1236',w:'2456',x:'1346',y:'13456',z:'1356',' ':' '};
   const en=(t)=>br(...[...t].map(ch=>AZ[ch]));
   const numB=(n)=>br('3456').concat(en([...String(n)].map(d=>'jabcdefghi'[+d]).join('')));
-  const BR=LANG==='en'?{wood:en('wood'),iron:en('iron'),rope:en('rope'),any:en('any'),win:en('win'),wait:en('paused')}:{
+  const BR=LANG==='en'?{wood:en('wood'),iron:en('iron'),rope:en('rope'),any:en('any'),win:en('win'),wait:en('paused'),turn:en(' turn')}:{
     wood:br('14','15','134'),            // 나무 ⠉⠑⠍
     iron:br('56','234','2'),             // 철  ⠰⠎⠂
     rope:br('46','134','2'),             // 줄  ⠨⠍⠂ (밧줄)
     any:br('126','15','134'),            // 아무 ⠣⠑⠍
     win:br('135','4','135','26'),        // 이김 ⠕⠈⠕⠢
+    turn:br(' ','56','126','5','34'),    // 차례 ⠰⠣⠐⠌
     wait:br('15','234','26','56','134','26'), // 멈춤 ⠑⠎⠢⠰⠍⠢
   };
-  // 점자 줄(20칸): 차례 번호 · 돌릴 문 종류 · 점수들   예) ⠼⠁ ⠰⠎⠂ ⠼⠃ ⠼⠚
+  // 점자 줄(20칸): 차례 번호 · (빈칸 둘) · 점수들   예) ⠼⠁  ⠼⠃ ⠼⠚ = 1P 차례, 점수 2 대 0
   function lineBytes(){ if(!G)return []; const a=[];
-    if(G.over)a.push(...numB(G.winner+1),0,...BR.win); else if(G.paused)a.push(...BR.wait); else a.push(...numB(G.turn+1),0,...BR[G.die]);
+    if(G.over)a.push(...numB(G.winner+1),0,...BR.win); else if(G.paused)a.push(...BR.wait); else a.push(...numB(G.turn+1),0);
     for(const p of G.players){ a.push(0,...numB(p.score)); } return a; }
   const toHex=(c)=>{const a=c.slice(0,20);while(a.length<20)a.push(0);return a.map(b=>(b<16?'0':'')+b.toString(16)).join('');};
   function buildFrame(){
@@ -462,7 +462,7 @@
   function encodeFrame(g){let h='';for(let s=0;s<10;s++)for(let n=0;n<30;n++){let b=0;
     for(let m=0;m<8;m++){const u=EA[m][0],p=EA[m][1];if(g[s*4+p][n*2+u])b|=(1<<m);}h+=(b<16?'0':'')+b.toString(16);}return h;}
   // 모나크(96×40, 글자 줄 없음): 왼쪽에 판, 오른쪽 정보 칸에 차례·문 종류와 사람마다 점수
-  function monarchFrame(){ const lines=[]; if(G){ lines.push(G.over?numB(G.winner+1).concat([0],BR.win):G.paused?BR.wait:numB(G.turn+1).concat([0],BR[G.die]),[]);
+  function monarchFrame(){ const lines=[]; if(G){ lines.push(G.over?numB(G.winner+1).concat([0],BR.win):G.paused?BR.wait:numB(G.turn+1).concat(BR.turn),[]);
       G.players.forEach((p,i)=>lines.push(numB(i+1).concat([0,0],numB(p.score)))); }
     return dtMod.monarchPanel(buildFrame(),lines); }
   let lastSent='';
@@ -593,7 +593,7 @@
 
   if(LANG==='en'){ document.documentElement.lang='en'; document.title='DOT PUPPY ALLEY'; $('title').textContent='Dot Puppy Alley';
     $('setupTitle').textContent='Bring the lost puppy home';
-    $('setupLead').textContent='The puppy keeps wandering the alleys. On your turn, turn one gate of the kind the die shows to change the path, and lead the puppy to your home.';
+    $('setupLead').textContent='The puppy keeps wandering the alleys. On your turn, turn one gate to change the path, and lead the puppy to your home.';
     $('lgCount').textContent='Players'; $('lgWho').textContent='Who plays'; $('lgMap').textContent='Starting alley';
     document.querySelectorAll('#segCount span').forEach((s,i)=>s.textContent=(i+2)+' players');
     $('lbSpeed').textContent='Puppy speed'; $('lbGoal').textContent='Homecomings to win';
