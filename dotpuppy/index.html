@@ -114,7 +114,7 @@
     <!-- 시작 전: 게임 설정 -->
     <form class="setup" id="setup" aria-labelledby="setupTitle">
       <h2 id="setupTitle">길 잃은 강아지를 우리 집으로</h2>
-      <p class="lead" id="setupLead">강아지가 골목을 계속 돌아다녀요. 내 차례에 문 하나를 돌려 길을 바꾸고, 강아지를 내 집으로 데려오세요.</p>
+      <p class="lead" id="setupLead">강아지가 문으로 둘러싸인 마당 안을 돌아다녀요. 내 차례에 문 하나를 돌려 길을 바꾸고, 강아지를 내 집으로 데려오세요.</p>
       <fieldset>
         <legend id="lgCount">인원</legend>
         <div class="seg" id="segCount">
@@ -217,12 +217,14 @@
   const pName=(i)=>(i+1)+'P';
   const homeName=(i)=>[S('왼쪽 위','top left'),S('오른쪽 아래','bottom right'),S('오른쪽 위','top right'),S('왼쪽 아래','bottom left')][i];
   const cellName=(c,r)=>S((r+1)+'행 '+(c+1)+'열','row '+(r+1)+' column '+(c+1));
+  // 시작 골목 4가지 — 모두 강아지가 «문으로 둘러싸인 마당» 안에서 시작한다(누가 문을 돌려 열어 줘야 밖으로 나온다).
+  // d: 모퉁이 15곳(윗줄부터 왼쪽→오른쪽)의 문 방향. N 위 · E 오른쪽 · S 아래 · W 왼쪽.  start: 강아지가 나오는 칸 [열,행]
   const MAPS=[
-    {ko:'바람개비 골목',en:'Pinwheel',dir:(i,j)=>(i+j)%4},
-    {ko:'가로 골목',en:'Long lanes',dir:(i,j)=>j%2?1:3},
-    {ko:'세로 골목',en:'Tall lanes',dir:(i,j)=>i%2?0:2},
-    {ko:'소용돌이 골목',en:'Swirl',dir:(i,j)=>j<2?1:j>2?3:i<3?0:i>3?2:0},
-  ];
+    {ko:'겹겹 골목',en:'Double walls', d:'EESWW SNWNN EEEEN', start:[2,1]},   // 한 칸짜리 방 + 한 군데만 뚫린 바깥 담
+    {ko:'네모 마당',en:'Square yard',  d:'NEESN WNNSE NNWWN', start:[2,1]},   // 가운데 2×2칸 마당
+    {ko:'긴 마당',en:'Long yard',      d:'EEEES NNSNS NWWWW', start:[2,2]},   // 가운데 4×2칸 긴 마당(안에 칸막이)
+    {ko:'두 마당',en:'Two yards',      d:'EESWW NESSN NWWEN', start:[1,1]},   // 닫힌 왼쪽 마당 + 한 군데 뚫린 오른쪽 마당
+  ].map(m=>Object.assign(m,{dir:(i,j)=>'NESW'.indexOf(m.d.replace(/ /g,'')[(j-1)*5+(i-1)])}));
 
   // ---------- 소리 ----------
   function speak(t){ if(soundOn && window.TW_TTS) TW_TTS.speak(t); }
@@ -297,7 +299,7 @@
     if(hs.length<2||devs.length<hs.length)return; G.padOf={}; hs.forEach((pi,k)=>{ G.padOf[devs[k].address]=pi; }); }
   const ownerOf=(device)=>(G&&G.padOf&&device&&device.address in G.padOf)?G.padOf[device.address]:-1;
   function notYours(device){ const o=ownerOf(device); if(o>=0&&o!==G.turn){ tone(220,180,0.12,'square',0,0.12); return true; } return false; }
-  function placeDog(){ const cs=[[2,1],[3,1],[2,2],[3,2]], p=cs[(Math.random()*4)|0]; G.dog={c:p[0],r:p[1],d:(Math.random()*4)|0}; }
+  function placeDog(){ const p=MAPS[G.map].start; G.dog={c:p[0],r:p[1],d:(Math.random()*4)|0}; }   // 늘 그 골목의 시작 칸에서
   function stopTimers(){ clearTimeout(tickTimer); clearInterval(blinkTimer); clearTimeout(cpuTimer); tickTimer=blinkTimer=cpuTimer=0; }
   function schedule(){ clearTimeout(tickTimer); if(G&&!G.over&&!G.paused)tickTimer=setTimeout(tick,G.stepMs); }
 
@@ -358,8 +360,8 @@
     if(p.score>=G.goal){ G.over=true; G.winner=hi; stopTimers(); pauseBtn.hidden=true; sfxWin();
       setStatus(S('강아지가 '+pName(hi)+' 집에 왔어요. '+pName(hi)+'가 이겼어요! 새 게임을 누르면 다시 해요.','The puppy reached '+pName(hi)+"'s home. "+pName(hi)+' wins! Press New game to play again.'),'over');
       render(); return; }
-    G.hold=1; G.stepsLeft=TURN_STEPS;                       // 한 박자 쉬고 강아지가 가운데에서 다시 나온다
-    setStatus(S('강아지가 '+pName(hi)+' 집에 왔어요. '+pName(hi)+' '+p.score+'점. 강아지가 가운데에서 다시 나와요.','The puppy reached '+pName(hi)+"'s home. "+pName(hi)+' has '+p.score+'. The puppy starts again from the middle.'),'play');
+    G.hold=1; G.stepsLeft=TURN_STEPS;                       // 한 박자 쉬고 강아지가 처음 자리에서 다시 나온다
+    setStatus(S('강아지가 '+pName(hi)+' 집에 왔어요. '+pName(hi)+' '+p.score+'점. 강아지가 처음 자리에서 다시 나와요.','The puppy reached '+pName(hi)+"'s home. "+pName(hi)+' has '+p.score+'. The puppy starts again from where it began.'),'play');
     render(); schedule();
   }
   function togglePause(){
@@ -373,14 +375,14 @@
     $('newLbl').textContent=S('시작','Start'); setStatus(S('인원과 골목을 고르고 시작을 누르세요.','Choose players and an alley, then press Start.'),'idle'); renderPad(); }
 
   // ---------- 듣기 ----------
-  function sayDog(){ if(!G)return; const d=G.dog; speak(G.hold>0?S('강아지가 곧 가운데에서 다시 나와요.','The puppy is about to start again from the middle.'):S('강아지는 '+cellName(d.c,d.r)+', '+dirName(d.d)+'으로 가요.','Puppy at '+cellName(d.c,d.r)+', heading '+dirName(d.d)+'.')); }
+  function sayDog(){ if(!G)return; const d=G.dog; speak(G.hold>0?S('강아지가 곧 처음 자리에서 다시 나와요.','The puppy is about to start again.'):S('강아지는 '+cellName(d.c,d.r)+', '+dirName(d.d)+'으로 가요.','Puppy at '+cellName(d.c,d.r)+', heading '+dirName(d.d)+'.')); }
   function sayStatus(){ if(!G){ speak(statusText.textContent); return; }
     const sc=G.players.map((p,i)=>pName(i)+' '+p.score).join(', ');
     speak((G.over?S(pName(G.winner)+'가 이겼어요. ',pName(G.winner)+' won. '):S(pName(G.turn)+' 차례. ',pName(G.turn)+"'s turn. "))+S('점수 ','Score ')+sc+'.'); }
   function sayGate(k){ const g=G.gates[k]; speak(S((k+1)+'번 문, '+dirName(g.dir)+'.','Gate '+(k+1)+', '+dirName(g.dir)+'.')); }
   function tutorial(){ speak(S(
-    '멍멍 골목이에요. 길 잃은 강아지가 골목을 계속 돌아다녀요. 골목 모퉁이마다 문이 하나씩 있고, 문을 돌리면 길이 막히거나 열려요. 내 차례에 문 하나를 골라 돌리면 차례가 넘어가요. 강아지가 내 집에 들어오면 일 점이에요. 닷패드에서는 선이 문이고, 깜빡이는 네모가 강아지예요. 모서리의 네모가 집인데, 꽉 찬 네모가 내 집이고 빈 네모는 다른 사람 집이에요. 닷패드를 같이 쓸 때는 지금 차례인 사람의 집이 꽉 찬 네모예요. 패닝 키로 문을 고르고 F1은 시계 방향, F2는 반시계 방향으로 돌려요. F3은 강아지 위치, F4는 차례와 점수예요. F1을 길게 누르면 잠깐 멈춰요.',
-    'Puppy Alley. A lost puppy keeps wandering the alleys. Every corner has a gate, and turning a gate opens or blocks a path. On your turn choose one gate and turn it; then the turn passes. When the puppy walks into your home you score a point. On the DotPad the lines are gates and the blinking square is the puppy. The squares in the corners are homes: the filled one is yours and hollow ones belong to others. When a DotPad is shared, the filled home belongs to the player whose turn it is. Pan to choose a gate, F1 turns it clockwise and F2 counter-clockwise. F3 reads where the puppy is, F4 reads the turn and score. Hold F1 to pause.')); }
+    '멍멍 골목이에요. 길 잃은 강아지가 문으로 둘러싸인 마당 안을 돌아다녀요. 골목 모퉁이마다 문이 하나씩 있고, 문을 돌리면 길이 막히거나 열려요. 문을 열어 강아지를 마당 밖으로 꺼내고 내 집까지 길을 이어 주세요. 내 차례에 문 하나를 골라 돌리면 차례가 넘어가요. 강아지가 내 집에 들어오면 일 점이에요. 닷패드에서는 선이 문이고, 깜빡이는 네모가 강아지예요. 모서리의 네모가 집인데, 꽉 찬 네모가 내 집이고 빈 네모는 다른 사람 집이에요. 닷패드를 같이 쓸 때는 지금 차례인 사람의 집이 꽉 찬 네모예요. 패닝 키로 문을 고르고 F1은 시계 방향, F2는 반시계 방향으로 돌려요. F3은 강아지 위치, F4는 차례와 점수예요. F1을 길게 누르면 잠깐 멈춰요.',
+    'Puppy Alley. A lost puppy wanders inside a yard closed off by gates. Every corner has a gate, and turning a gate opens or blocks a path. Open a way out of the yard and connect it to your home. On your turn choose one gate and turn it; then the turn passes. When the puppy walks into your home you score a point. On the DotPad the lines are gates and the blinking square is the puppy. The squares in the corners are homes: the filled one is yours and hollow ones belong to others. When a DotPad is shared, the filled home belongs to the player whose turn it is. Pan to choose a gate, F1 turns it clockwise and F2 counter-clockwise. F3 reads where the puppy is, F4 reads the turn and score. Hold F1 to pause.')); }
 
   // ---------- 커서 ----------
   function moveList(delta){ if(!human())return; const list=allowedList(); let p=list.indexOf(cursor); p=p<0?0:(p+delta+list.length)%list.length; setCursor(list[p]); }
@@ -607,11 +609,11 @@
     im.onload=()=>{ $(id).setAttribute('href',src); if(id==='dogImg')[...$('dog').children].forEach(c=>{ if(c.id!=='dogImg')c.style.display='none'; }); };
     im.src=src; });
   window.getDotpadFrame=()=>encodeFrame(buildFrame());
-  if(params.get('test')==='1') window.__puppy={get G(){return G;},tick,rotate,get cursor(){return cursor;},canMove,distFrom};
+  if(params.get('test')==='1') window.__puppy={MAPS,makeGates,get G(){return G;},tick,rotate,get cursor(){return cursor;},canMove,distFrom};
 
   if(LANG==='en'){ document.documentElement.lang='en'; document.title='DOT PUPPY ALLEY'; $('title').textContent='Dot Puppy Alley';
     $('setupTitle').textContent='Bring the lost puppy home';
-    $('setupLead').textContent='The puppy keeps wandering the alleys. On your turn, turn one gate to change the path, and lead the puppy to your home.';
+    $('setupLead').textContent='The puppy wanders inside a yard closed off by gates. On your turn, turn one gate to change the path, and lead the puppy to your home.';
     $('lgCount').textContent='Players'; $('lgWho').textContent='Who plays'; $('lgMap').textContent='Starting alley';
     document.querySelectorAll('#segCount span').forEach((s,i)=>s.textContent=(i+2)+' players');
     $('lbSpeed').textContent='Puppy speed'; $('lbGoal').textContent='Homecomings to win';
