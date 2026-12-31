@@ -159,6 +159,9 @@
     if (typeof opts === 'function') { onEnd = opts; opts = {}; }
     else { opts = opts || {}; onEnd = opts.onEnd; }
     var lg = (opts.lang === 'en' || opts.lang === 'ko') ? opts.lang : lang;
+    text = String(text);
+    // 한국어: «1P · 2P»가 «원피 · 투피»로 읽히지 않게 «일피 · 이피»로 바꿔 읽는다 (화면 글자는 그대로)
+    if (lg === 'ko') text = text.replace(/(^|[^A-Za-z0-9])([1-9])P(?![A-Za-z0-9])/g, function (m, pre, d) { return pre + '일이삼사오육칠팔구'.charAt(d - 1) + '피'; });
     _tok++; var tok = _tok;
     if (_cur) { try { _cur.pause(); _cur.src = ''; } catch (e) {} _cur = null; }
     if (hasSS()) { try { window.speechSynthesis.cancel(); } catch (e) {} }
