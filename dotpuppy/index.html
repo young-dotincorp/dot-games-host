@@ -432,8 +432,8 @@
   const armsText=(k)=>{ const a=armsOf(G.b,k).map((on,d)=>on?dirName(d):null).filter(Boolean); return a.length?S('문 ','gates ')+a.join(', '):S('문 없음','no gates'); };
   function sayGate(k){ speak(S((k+1)+'번 기둥, ','Post '+(k+1)+', ')+armsText(k)+'.'); }
   function tutorial(){ speak(S(
-    '멍멍 골목이에요. 길 잃은 강아지가 문으로 둘러싸인 마당 안을 돌아다녀요. 골목 모퉁이마다 기둥이 있고, 기둥에 문이 붙어 있어요. 기둥을 돌리면 거기 붙은 문이 모두 함께 돌아서 길이 막히거나 열려요. 문을 열어 강아지를 마당 밖으로 꺼내고 내 집까지 길을 이어 주세요. 내 차례에 기둥 하나를 골라 돌리면 차례가 넘어가요. 강아지가 내 집에 들어오면 일 점이에요. 실시간에서는 강아지가 계속 움직이고, 강아지가 집 근처에 오면 서둘러 돌려야 해요. 차례제에서는 문을 돌릴 때만 강아지가 세 칸 움직여요. 닷패드에서는 선이 문이고, 깜빡이는 네모가 강아지예요. 지금 고른 기둥은 가운데 점이 있는 동그라미예요. 그 동그라미에 닿은 문들이 함께 돌아요. 누가 기둥을 돌리면 돌아간 문이 잠깐 굵게 보여요. 모서리의 네모가 집인데, 꽉 찬 네모가 내 집이고 빈 네모는 다른 사람 집이에요. 닷패드를 같이 쓸 때는 지금 차례인 사람의 집이 꽉 찬 네모예요. 패닝 키로 기둥을 고르고 F1은 시계 방향, F2는 반시계 방향으로 돌려요. F3은 강아지 위치, F4는 차례와 점수예요. F1을 길게 누르면 잠깐 멈춰요.',
-    'Puppy Alley. A lost puppy wanders inside a yard closed off by gates. Every corner has a post with gates attached. Turning a post swings every gate attached to it, opening or blocking paths. Open a way out of the yard and connect it to your home. On your turn choose one post and turn it; then the turn passes. When the puppy walks into your home you score a point. In real-time play the puppy keeps moving, and when it gets near a home you must turn a gate quickly. In turn-based play the puppy moves three steps only after a gate is turned. On the DotPad the lines are gates and the blinking square is the puppy. The post you have chosen is a ring with a dot in the middle; the gates that touch the ring turn together. When anyone turns a post, the gates that moved stay thick for a moment. The squares in the corners are homes: the filled one is yours and hollow ones belong to others. When a DotPad is shared, the filled home belongs to the player whose turn it is. Pan to choose a gate, F1 turns it clockwise and F2 counter-clockwise. F3 reads where the puppy is, F4 reads the turn and score. Hold F1 to pause.')); }
+    '멍멍 골목이에요. 길 잃은 강아지가 문으로 둘러싸인 마당 안을 돌아다녀요. 골목 모퉁이마다 기둥이 있고, 기둥에 문이 붙어 있어요. 기둥을 돌리면 거기 붙은 문이 모두 함께 돌아서 길이 막히거나 열려요. 문을 열어 강아지를 마당 밖으로 꺼내고 내 집까지 길을 이어 주세요. 내 차례에 기둥 하나를 골라 돌리면 차례가 넘어가요. 강아지가 내 집에 들어오면 일 점이에요. 실시간에서는 강아지가 계속 움직이고, 강아지가 집 근처에 오면 서둘러 돌려야 해요. 차례제에서는 문을 돌릴 때만 강아지가 세 칸 움직여요. 닷패드에서는 선이 문이고, 깜빡이는 네모가 강아지예요. 선 사이사이의 작은 점이 기둥이에요. 지금 고른 기둥은 가운데 점이 있는 동그라미예요. 그 동그라미에 닿은 문들이 함께 돌아요. 누가 기둥을 돌리면 돌아간 문이 잠깐 굵게 보여요. 모서리의 네모가 집인데, 꽉 찬 네모가 내 집이고 빈 네모는 다른 사람 집이에요. 닷패드를 같이 쓸 때는 지금 차례인 사람의 집이 꽉 찬 네모예요. 패닝 키로 기둥을 고르고 F1은 시계 방향, F2는 반시계 방향으로 돌려요. F3은 강아지 위치, F4는 차례와 점수예요. F1을 길게 누르면 잠깐 멈춰요.',
+    'Puppy Alley. A lost puppy wanders inside a yard closed off by gates. Every corner has a post with gates attached. Turning a post swings every gate attached to it, opening or blocking paths. Open a way out of the yard and connect it to your home. On your turn choose one post and turn it; then the turn passes. When the puppy walks into your home you score a point. In real-time play the puppy keeps moving, and when it gets near a home you must turn a gate quickly. In turn-based play the puppy moves three steps only after a gate is turned. On the DotPad the lines are gates and the blinking square is the puppy. The small dots between the lines are the posts. The post you have chosen is a ring with a dot in the middle; the gates that touch the ring turn together. When anyone turns a post, the gates that moved stay thick for a moment. The squares in the corners are homes: the filled one is yours and hollow ones belong to others. When a DotPad is shared, the filled home belongs to the player whose turn it is. Pan to choose a gate, F1 turns it clockwise and F2 counter-clockwise. F3 reads where the puppy is, F4 reads the turn and score. Hold F1 to pause.')); }
 
   // ---------- 커서 ----------
   function moveList(delta){ if(!human())return; const list=allowedList(); let p=list.indexOf(cursor); p=p<0?0:(p+delta+list.length)%list.length; setCursor(list[p]); }
@@ -518,14 +518,17 @@
       for(let x=XS[c];x<=XS[c+1];x++){ set(x,YS[j]); if(thick&&x>XS[c]&&x<XS[c+1]){set(x,YS[j]-1);set(x,YS[j]+1);} } }
     for(let i=1;i<=5;i++)for(let r=0;r<4;r++)if(G.b.v[i][r]){ const thick=touchV(moved,i,r);
       for(let y=YS[r];y<=YS[r+1];y++){ set(XS[i],y); if(thick&&y>YS[r]&&y<YS[r+1]){set(XS[i]-1,y);set(XS[i]+1,y);} } }
-    POSTS.forEach((p,k)=>{ set(XS[p.i],YS[p.j]); });
-    // 고른 기둥: 속이 빈 동그라미(지름 7) + 가운데 점 — 선은 동그라미 테두리에서 멈춘다. 네모(강아지·집)와 헷갈리지 않게 둥근 모양으로.
-    if(selK>=0){ const px=XS[POSTS[selK].i],py=YS[POSTS[selK].j];
-      for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){ const d2=dx*dx+dy*dy; if(d2<=12)g[py+dy][px+dx]=(d2>=6||d2===0)?1:0; } }
     const mid=(a,b)=>((a+b)/2)|0;
     G.players.forEach((p,i)=>{ const cx=mid(XS[p.home.c],XS[p.home.c+1]), cy=mid(YS[p.home.r],YS[p.home.r+1]);             // 집: 빈 네모, 내 집만 꽉 찬 네모
       for(let d=-3;d<=3;d++){ set(cx+d,cy-3);set(cx+d,cy+3);set(cx-3,cy+d);set(cx+3,cy+d); }
       if(i===me)for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(cx+dx,cy+dy); });
+    // 기둥은 집보다 나중에 그린다 — 모서리 기둥 둘레의 빈 줄이 집 네모에 덮이지 않게
+    // 기둥: 3×3 꽉 찬 점, 둘레 한 줄은 비운다 — 선과 떨어진 작은 «단추»라 고르지 않은 기둥도 손으로 찾을 수 있다
+    POSTS.forEach((p,k)=>{ const px=XS[p.i],py=YS[p.j];
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)g[py+dy][px+dx]=(Math.abs(dx)<=1&&Math.abs(dy)<=1)?1:0; });
+    // 고른 기둥: 속이 빈 동그라미(지름 7) + 가운데 점 — 선은 동그라미 테두리에서 멈춘다. 네모(강아지·집)와 헷갈리지 않게 둥근 모양으로.
+    if(selK>=0){ const px=XS[POSTS[selK].i],py=YS[POSTS[selK].j];
+      for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){ const d2=dx*dx+dy*dy; if(d2<=12)g[py+dy][px+dx]=(d2>=6||d2===0)?1:0; } }
     if(G.hold<=0&&dogOn){ const cx=mid(XS[G.dog.c],XS[G.dog.c+1]), cy=mid(YS[G.dog.r],YS[G.dog.r+1]);                      // 강아지: 깜빡이는 꽉 찬 네모
       for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(cx+dx,cy+dy); }
     return g;
