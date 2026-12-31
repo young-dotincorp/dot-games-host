@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>닷 멍멍 골목 · DOT PUPPY ALLEY</title>
+<style>
+  :root{
+    --night:#101a33; --panel:#18264a; --line:#33487a; --ink:#f2f5ff; --dim:#b9c4e2;
+    --accent:#FFB02E; --accent-ink:#2a1a00;
+    --p1:#4DA3FF; --p2:#FF7A6B; --p3:#3CCB8F; --p4:#C79BFF;
+    --wood:#D99A55; --iron:#B8C7DA; --rope:#F4DC8C;
+    --r:12px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+    color:var(--ink);background:var(--night);overflow:hidden;}
+  [hidden]{display:none!important;}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+
+  .stage{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 10px 12px;
+    background:linear-gradient(rgba(12,20,42,.72),rgba(12,20,42,.9)),var(--night) url('./assets/bg.webp') center/cover no-repeat;}
+  h1{margin:0;font-size:clamp(15px,2.4vmin,19px);font-weight:800;letter-spacing:-.01em;}
+
+  .status{flex:0 0 auto;max-width:96%;background:var(--panel);border:1.5px solid var(--line);border-radius:var(--r);
+    padding:9px 16px;font-size:clamp(14px,2.4vmin,18px);font-weight:700;display:flex;align-items:center;gap:10px;text-align:left;}
+  .status .dot{width:12px;height:12px;border-radius:50%;background:var(--dim);flex:0 0 auto;}
+  .status[data-phase="play"] .dot{background:var(--accent);}
+  .status[data-phase="pause"] .dot{background:var(--dim);border-radius:2px;}
+  .status[data-phase="over"] .dot{background:var(--p3);}
+
+  .hud{flex:0 0 auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;max-width:98%;margin:0;padding:0;list-style:none;}
+  .hud li{display:flex;align-items:center;gap:7px;background:var(--panel);border:1.5px solid var(--line);border-radius:var(--r);
+    padding:6px 11px;font-size:clamp(12px,2vmin,15px);font-weight:700;color:var(--dim);}
+  .hud li .sw{width:14px;height:14px;border-radius:4px;flex:0 0 auto;}
+  .hud li b{color:var(--ink);font-weight:800;}
+  .hud li.turn{border-color:var(--accent);color:var(--ink);box-shadow:0 0 0 2px rgba(255,176,46,.35);}
+  .hud li.die{color:var(--ink);}
+  .hud li.die .gate{width:30px;height:0;border-top:4px solid var(--wood);}
+  .hud li.die[data-type="iron"] .gate{border-top:7px solid var(--iron);}
+  .hud li.die[data-type="rope"] .gate{border-top:4px dashed var(--rope);}
+  .hud li.die[data-type="any"] .gate{border-top:4px dotted var(--ink);}
+
+  .board-area{flex:1 1 auto;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;}
+  .board{position:relative;width:min(96vw,calc((100vh - 268px) * 1.5),820px);aspect-ratio:3/2;border-radius:var(--r);overflow:hidden;
+    background:#3b4a6b;border:2px solid var(--line);}
+  .board svg{position:absolute;inset:0;width:100%;height:100%;display:block;}
+  .gate-line{stroke-linecap:round;fill:none;transition:all .22s ease;}
+  .gate-line.wood{stroke:var(--wood);stroke-width:9;}
+  .gate-line.iron{stroke:var(--iron);stroke-width:15;}
+  .gate-line.rope{stroke:var(--rope);stroke-width:8;stroke-dasharray:14 12;}
+  .gate-line.off{opacity:.45;}
+  .post{fill:#1b2748;stroke:#e8eeff;stroke-width:3;}
+  .post.sel{fill:var(--accent);stroke:#fff;stroke-width:4;}
+  #dog{transition:transform .32s ease;}
+  .gbtn{position:absolute;width:9.5%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:0;background:transparent;cursor:pointer;padding:0;}
+  .gbtn:focus-visible{outline:4px solid var(--accent);outline-offset:-2px;}
+  .gbtn[aria-disabled="true"]{cursor:not-allowed;}
+
+  .setup{width:min(96vw,560px);background:var(--panel);border:1.5px solid var(--line);border-radius:var(--r);padding:16px 18px;max-height:100%;overflow:auto;}
+  .setup h2{margin:0 0 4px;font-size:17px;}
+  .setup p.lead{margin:0 0 14px;color:var(--dim);font-size:13.5px;line-height:1.55;}
+  .setup fieldset{border:0;margin:0 0 14px;padding:0;min-width:0;}
+  .setup legend{padding:0;margin-bottom:7px;font-size:13px;font-weight:800;color:var(--dim);}
+  .seg{display:flex;gap:6px;flex-wrap:wrap;}
+  .seg label{position:relative;}
+  .seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;}
+  .seg span{display:inline-flex;align-items:center;min-height:40px;padding:8px 13px;border-radius:var(--r);border:1.5px solid var(--line);font-size:14px;font-weight:700;color:var(--ink);background:#0f1936;}
+  .seg input:checked + span{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+  .seg input:focus-visible + span{outline:3px solid #fff;outline-offset:2px;}
+  .players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  .players label{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;}
+  .players .sw{width:14px;height:14px;border-radius:4px;flex:0 0 auto;}
+  select{font:inherit;font-size:14px;font-weight:700;color:var(--ink);background:#0f1936;border:1.5px solid var(--line);border-radius:var(--r);
+    min-height:40px;padding:6px 30px 6px 11px;flex:1;min-width:0;appearance:none;-webkit-appearance:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23f2f5ff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6l6 -6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 8px center;}
+  .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+  .row2 label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:800;color:var(--dim);}
+
+  .controls{flex:0 0 auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;max-width:98vw;}
+  .btn{font:inherit;font-size:13px;font-weight:800;border-radius:var(--r);border:1.5px solid var(--line);cursor:pointer;min-height:40px;
+    background:var(--panel);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;line-height:1;
+    transition:transform .15s ease,background .15s ease;}
+  .btn:hover{transform:translateY(-1px);background:#213462;}
+  .btn:active{transform:scale(.96);}
+  .btn.icon{padding:8px 10px;}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);padding:10px 18px;font-size:14px;}
+  .btn-primary:hover{background:#ffc25a;}
+  .btn.dpbtn[data-on="1"]{background:#1F9D55;border-color:#1F9D55;color:#fff;}
+  .btn[aria-pressed="true"].toggle{background:#213462;border-color:var(--accent);}
+  .btn:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px;}
+  .ti{width:18px;height:18px;flex:0 0 auto;display:block;}
+  .howto{flex:0 0 auto;color:var(--dim);font-size:clamp(11.5px,1.8vmin,13.5px);font-weight:600;max-width:96vw;text-align:center;line-height:1.5;margin:0;}
+  body.embed .howto, body.embed h1{display:none;}
+
+  .pinwrap{position:fixed;right:12px;bottom:76px;z-index:6;background:#fff;border-radius:var(--r);padding:8px;display:none;}
+  .pinwrap.show{display:block;}
+  .pinwrap canvas{width:180px;display:block;border-radius:6px;background:#FBF7EE;}
+  .pinwrap .cap{font-size:10px;color:#3b3550;text-align:center;margin-top:4px;font-weight:700;}
+  @media (prefers-reduced-motion: reduce){*{transition:none!important;}}
+</style>
+</head>
+<body>
+<main class="stage" id="stage">
+  <h1 id="title">닷 멍멍 골목</h1>
+  <div class="status" id="status" role="status" aria-live="polite" data-phase="idle">
+    <span class="dot" aria-hidden="true"></span><span id="statusText">인원과 골목을 고르고 시작을 누르세요.</span>
+  </div>
+  <ul class="hud" id="hud" aria-label="점수와 차례" hidden></ul>
+
+  <div class="board-area">
+    <!-- 시작 전: 게임 설정 -->
+    <form class="setup" id="setup" aria-labelledby="setupTitle">
+      <h2 id="setupTitle">길 잃은 강아지를 우리 집으로</h2>
+      <p class="lead" id="setupLead">강아지가 골목을 계속 돌아다녀요. 차례마다 주사위가 정한 문 하나를 돌려 길을 바꾸고, 강아지를 내 집으로 데려오세요.</p>
+      <fieldset>
+        <legend id="lgCount">인원</legend>
+        <div class="seg" id="segCount">
+          <label><input type="radio" name="count" value="2" checked><span>2명</span></label>
+          <label><input type="radio" name="count" value="3"><span>3명</span></label>
+          <label><input type="radio" name="count" value="4"><span>4명</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend id="lgWho">누가 하나요</legend>
+        <div class="players" id="playersCfg"></div>
+      </fieldset>
+      <fieldset>
+        <legend id="lgMap">시작 골목</legend>
+        <div class="seg" id="segMap"></div>
+      </fieldset>
+      <div class="row2">
+        <label><span id="lbSpeed">강아지 빠르기</span>
+          <select id="speed"><option value="4000">느리게 (4초에 한 칸)</option><option value="3000" selected>보통 (3초에 한 칸)</option><option value="2000">빠르게 (2초에 한 칸)</option></select></label>
+        <label><span id="lbGoal">몇 번 데려오면 이기나요</span>
+          <select id="goal"><option value="3" selected>3번</option><option value="5">5번</option></select></label>
+      </div>
+    </form>
+
+    <!-- 게임판 -->
+    <div class="board" id="board" hidden>
+      <svg id="svg" viewBox="0 0 600 400" aria-hidden="true" focusable="false">
+        <rect width="600" height="400" fill="#3b4a6b"/>
+        <image id="groundImg" width="600" height="400" preserveAspectRatio="xMidYMid slice"/>
+        <rect width="600" height="400" fill="rgba(16,26,51,.28)"/>
+        <g id="gHomes"></g>
+        <g id="gGrid" stroke="rgba(255,255,255,.16)" stroke-width="1.5"></g>
+        <rect x="3" y="3" width="594" height="394" fill="none" stroke="#e8eeff" stroke-width="6" rx="8"/>
+        <g id="gGates"></g>
+        <g id="gPosts"></g>
+        <g id="dog"><circle r="30" fill="#f6e3c2" stroke="#3a2a18" stroke-width="4"/><circle cx="-13" cy="-22" r="9" fill="#b9793f" stroke="#3a2a18" stroke-width="3"/><circle cx="13" cy="-22" r="9" fill="#f6e3c2" stroke="#3a2a18" stroke-width="3"/><circle cy="-30" r="5" fill="#3a2a18"/>
+          <image id="dogImg" x="-42" y="-42" width="84" height="84"/></g>
+      </svg>
+      <div id="gateBtns" role="group" aria-label="골목 문 15개. 방향키로 고르고 엔터로 시계 방향, Z로 반시계 방향으로 돌려요."></div>
+    </div>
+  </div>
+
+  <p class="howto" id="howtoText">방향키로 문 고르기 · 엔터 시계 방향 · Z 반시계 방향 · D 강아지 위치 · S 현황 · P 멈춤 · H 게임 방법</p>
+  <div class="controls">
+    <button id="help" class="btn" type="button"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2 -3 3 -3 3"/><path d="M12 17h.01"/></svg><span id="helpLbl">게임 방법</span></button>
+    <button id="read" class="btn" type="button"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8a5 5 0 0 1 0 8"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/></svg><span id="readLbl">현황 듣기</span></button>
+    <button id="pause" class="btn toggle" type="button" aria-pressed="false" hidden><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5m0 1a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z"/><path d="M14 5m0 1a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z"/></svg><span id="pauseLbl">멈춤</span></button>
+    <button id="sound" class="btn icon" aria-pressed="true" aria-label="소리 켜짐, 누르면 끔" type="button"></button>
+    <button id="dpBtn" class="btn dpbtn" data-on="0" type="button"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8l10 8l-5 4v-16l5 4l-10 8"/></svg><span id="dpLbl">닷패드 연결</span></button>
+    <button id="pinToggle" class="btn icon" type="button" aria-pressed="false" aria-label="닷패드 핀 화면 미리보기"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M19 12h.01M5 19h.01M12 19h.01M19 19h.01"/></svg></button>
+    <button id="newgame" class="btn btn-primary" type="button"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16l13 -8z"/></svg><span id="newLbl">시작</span></button>
+  </div>
+</main>
+
+<div class="pinwrap" id="pinwrap">
+  <canvas id="pin" aria-hidden="true"></canvas>
+  <div class="cap">실제 핀 출력 (60×40)</div>
+</div>
+
+<script src="/tts.js"></script>
+<script>
+(function(){
+  "use strict";
+  // ============================================================
+  // 닷 멍멍 골목 — 길 잃은 강아지를 내 집으로
+  //   판: 6×4칸 골목. 안쪽 모퉁이 15곳에 문이 하나씩 달려 있고, 문은 모퉁이를 축으로 90도씩 돈다.
+  //   강아지는 몇 초마다 한 칸씩 스스로 움직인다(느린 실시간). 차례인 사람은 주사위가 정한 종류의 문 하나를 돌린다.
+  //   강아지가 내 집(모서리 칸)에 들어오면 1점. 정한 점수를 먼저 얻으면 이긴다.
+  //   문 종류 3가지: 나무문(가는 실선) · 철문(굵은 선) · 밧줄(점선) — 닷패드에서 손으로 구분된다.
+  // ============================================================
+  const N=60,M=40, COLS=6, ROWS=4;
+  const XS=[0,10,20,30,40,50,59], YS=[0,10,20,30,39];      // 닷패드 핀 좌표의 세로줄·가로줄
+  const DX=[0,1,0,-1], DY=[-1,0,1,0];                      // 0 위 · 1 오른쪽 · 2 아래 · 3 왼쪽
+  const TYPES=['wood','iron','rope'];
+  const HOMES=[{c:0,r:0},{c:5,r:3},{c:5,r:0},{c:0,r:3}];    // 1P 왼쪽 위 · 2P 오른쪽 아래 · 3P 오른쪽 위 · 4P 왼쪽 아래
+  const PCOL=['var(--p1)','var(--p2)','var(--p3)','var(--p4)'];
+  const TURN_STEPS=8;                                      // 한 차례에 강아지가 이만큼 움직이면 차례가 넘어간다
+
+  const params=new URLSearchParams(location.search);
+  if(params.get('embed')==='1') document.body.classList.add('embed');
+  const LANG=(params.get('lang')==='en')?'en':'ko';
+  const S=(ko,en)=>LANG==='en'?en:ko;
+
+  const $=(id)=>document.getElementById(id);
+  const statusEl=$('status'), statusText=$('statusText'), hud=$('hud'), setupEl=$('setup'), boardEl=$('board');
+  const soundBtn=$('sound'), newBtn=$('newgame'), dpBtn=$('dpBtn'), pauseBtn=$('pause');
+  const pinToggle=$('pinToggle'), pinwrap=$('pinwrap'), pin=$('pin'), pctx=pin.getContext('2d');
+  const gateBtnsEl=$('gateBtns');
+
+  let soundOn=true, ac=null, firstGame=true;
+  let sdk=null,directSdk=null,dtMod=null,padMsg=null,padKey=null,scanner=null,KeyCodes=null,DataCodes=null,dpConnected=false,offDt=null;
+  let G=null;                 // 진행 중인 게임
+  let cursor=0;               // 고른 문(0~14)
+  let dogOn=true;             // 닷패드에서 강아지 깜빡임
+  let tickTimer=0, blinkTimer=0, cpuTimer=0;
+
+  // ---------- 이름 ----------
+  const typeName=(t)=>({wood:S('나무문','wooden gate'),iron:S('철문','iron gate'),rope:S('밧줄','rope'),any:S('아무 문','any gate')})[t];
+  const dirName=(d)=>[S('위쪽','up'),S('오른쪽','right'),S('아래쪽','down'),S('왼쪽','left')][d];
+  const pName=(i)=>(i+1)+'P';
+  const homeName=(i)=>[S('왼쪽 위','top left'),S('오른쪽 아래','bottom right'),S('오른쪽 위','top right'),S('왼쪽 아래','bottom left')][i];
+  const cellName=(c,r)=>S((r+1)+'행 '+(c+1)+'열','row '+(r+1)+' column '+(c+1));
+  const MAPS=[
+    {ko:'바람개비 골목',en:'Pinwheel',dir:(i,j)=>(i+j)%4},
+    {ko:'가로 골목',en:'Long lanes',dir:(i,j)=>j%2?1:3},
+    {ko:'세로 골목',en:'Tall lanes',dir:(i,j)=>i%2?0:2},
+    {ko:'소용돌이 골목',en:'Swirl',dir:(i,j)=>j<2?1:j>2?3:i<3?0:i>3?2:0},
+  ];
+
+  // ---------- 소리 ----------
+  function speak(t){ if(soundOn && window.TW_TTS) TW_TTS.speak(t); }
+  if(window.TW_TTS){ TW_TTS.setLang(LANG); }
+  function ensureAudio(){ if(!ac){ try{ ac=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(ac&&ac.state==='suspended'){ try{ac.resume();}catch(e){} } }
+  function tone(f0,f1,dur,type,pan,vol){ if(!soundOn||!ac)return; try{
+    const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime; o.type=type||'sine';
+    o.frequency.setValueAtTime(f0,t0); if(f1&&f1!==f0)o.frequency.exponentialRampToValueAtTime(f1,t0+dur);
+    g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol||0.25,t0+0.015); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    let node=g; if(pan!=null&&ac.createStereoPanner){ const p=ac.createStereoPanner(); p.pan.value=Math.max(-1,Math.min(1,pan)); g.connect(p); node=p; }
+    o.connect(g); node.connect(ac.destination); o.start(t0); o.stop(t0+dur+0.03); }catch(e){} }
+  // 발소리: 왼쪽·오른쪽(열)은 소리의 좌우, 위·아래(행)는 높낮이로 — 말없이 강아지 위치를 따라갈 수 있다
+  function sfxStep(c,r){ const pan=(c-2.5)/2.5, f=560-r*80; tone(f,f*0.8,0.07,'triangle',pan,0.22); setTimeout(()=>tone(f*1.12,f*0.9,0.06,'triangle',pan,0.16),90); }
+  function sfxStuck(c,r){ tone(700,480,0.22,'sine',(c-2.5)/2.5,0.18); }
+  function sfxCreak(){ tone(320,170,0.14,'sawtooth',0,0.12); }
+  function sfxBark(){ tone(520,300,0.11,'square',0,0.2); setTimeout(()=>tone(560,310,0.13,'square',0,0.2),170); }
+  function sfxTurn(){ tone(880,880,0.06,'sine',0,0.14); }
+  function sfxWin(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,f,0.18,'triangle',0,0.22),i*140)); }
+
+  function setStatus(t,phase,doSpeak){ statusText.textContent=t; if(phase)statusEl.dataset.phase=phase; if(doSpeak!==false)speak(t); }
+
+  // ---------- 판 ----------
+  const gk=(i,j)=>(j-1)*5+(i-1);                 // 모퉁이(i 1~5, j 1~3) → 문 번호 0~14
+  function makeGates(mapIdx){ const a=[]; for(let j=1;j<=3;j++)for(let i=1;i<=5;i++)a.push({i,j,dir:MAPS[mapIdx].dir(i,j)&3,type:TYPES[(i+2*j)%3]}); return a; }
+  const gateAt=(gates,i,j)=>(i>=1&&i<=5&&j>=1&&j<=3)?gates[gk(i,j)]:null;
+  // (c,r)과 (c+1,r) 사이가 막혔나 / (c,r)과 (c,r+1) 사이가 막혔나
+  function blockedV(gates,c,r){ const a=gateAt(gates,c+1,r), b=gateAt(gates,c+1,r+1); return !!((a&&a.dir===2)||(b&&b.dir===0)); }
+  function blockedH(gates,c,r){ const a=gateAt(gates,c,r+1), b=gateAt(gates,c+1,r+1); return !!((a&&a.dir===1)||(b&&b.dir===3)); }
+  function canMove(gates,c,r,d){
+    if(d===0)return r>0&&!blockedH(gates,c,r-1);
+    if(d===2)return r<ROWS-1&&!blockedH(gates,c,r);
+    if(d===1)return c<COLS-1&&!blockedV(gates,c,r);
+    return c>0&&!blockedV(gates,c-1,r); }
+  function distFrom(gates,c0,r0){ const dist=new Array(COLS*ROWS).fill(99); dist[r0*COLS+c0]=0; const q=[[c0,r0]];
+    while(q.length){ const[c,r]=q.shift(); for(let d=0;d<4;d++)if(canMove(gates,c,r,d)){ const nc=c+DX[d],nr=r+DY[d]; if(dist[nr*COLS+nc]>dist[r*COLS+c]+1){dist[nr*COLS+nc]=dist[r*COLS+c]+1;q.push([nc,nr]);} } }
+    return dist; }
+
+  // ---------- 게임 흐름 ----------
+  const human=()=>G&&!G.over&&G.players[G.turn].type==='human';
+  const allowed=(k)=>!!G&&(G.die==='any'||G.gates[k].type===G.die);
+  function allowedList(){ const a=[]; for(let k=0;k<15;k++)if(allowed(k))a.push(k); return a; }
+
+  function readSetup(){
+    const count=+document.querySelector('input[name="count"]:checked').value;
+    const players=[]; for(let i=0;i<count;i++)players.push({type:$('ptype'+i).value,score:0,home:HOMES[i]});
+    return {players,map:+document.querySelector('input[name="map"]:checked').value,stepMs:+$('speed').value,goal:+$('goal').value};
+  }
+  function startGame(){
+    ensureAudio(); stopTimers();
+    const cfg=readSetup();
+    G={players:cfg.players,gates:makeGates(cfg.map),map:cfg.map,stepMs:cfg.stepMs,goal:cfg.goal,turn:-1,die:'any',stepsLeft:TURN_STEPS,
+       dog:{c:2,r:1,d:1},hold:0,over:false,paused:false,winner:-1,token:0};
+    placeDog();
+    setupEl.hidden=true; boardEl.hidden=false; hud.hidden=false; pauseBtn.hidden=false;
+    $('newLbl').textContent=S('새 게임','New game');
+    buildBoard();
+    const homes=G.players.map((p,i)=>S(pName(i)+' 집은 '+homeName(i),pName(i)+' home is '+homeName(i))).join(', ');
+    const intro=S(MAPS[G.map].ko+'. '+homes+'. ',MAPS[G.map][LANG]+'. '+homes+'. ');
+    nextTurn(false,intro);
+    if(firstGame){ firstGame=false; }
+    blinkTimer=setInterval(()=>{ if(!G||G.over||G.paused)return; dogOn=!dogOn; renderPad(); },700);
+    schedule();
+    try{ gateBtn(cursor).focus(); }catch(e){}
+  }
+  function placeDog(){ const cs=[[2,1],[3,1],[2,2],[3,2]], p=cs[(Math.random()*4)|0]; G.dog={c:p[0],r:p[1],d:(Math.random()*4)|0}; }
+  function stopTimers(){ clearTimeout(tickTimer); clearInterval(blinkTimer); clearTimeout(cpuTimer); tickTimer=blinkTimer=cpuTimer=0; }
+  function schedule(){ clearTimeout(tickTimer); if(G&&!G.over&&!G.paused)tickTimer=setTimeout(tick,G.stepMs); }
+
+  function nextTurn(timeout,prefix){
+    G.turn=(G.turn+1)%G.players.length; G.token++;
+    const r=Math.random()*4|0; G.die=r<3?TYPES[r]:'any'; G.stepsLeft=TURN_STEPS;
+    const list=allowedList(); if(!list.includes(cursor)){ const cur=G.gates[cursor]; list.sort((a,b)=>gDist(G.gates[a],cur)-gDist(G.gates[b],cur)); cursor=list[0]; }
+    sfxTurn();
+    const who=pName(G.turn)+(G.players[G.turn].type==='cpu'?S(' 컴퓨터',' computer'):'');
+    // 안내는 짧게: 누구 차례인지와 돌릴 수 있는 문 종류만
+    setStatus((prefix||'')+(timeout?S('시간 초과. ','Time up. '):'')+S(who+', '+typeName(G.die)+'.',who+', '+typeName(G.die)+'.'),'play');
+    render();
+    clearTimeout(cpuTimer);
+    if(G.players[G.turn].type==='cpu'){ const tk=G.token; cpuTimer=setTimeout(()=>{ if(G&&G.token===tk&&!G.over&&!G.paused)cpuAct(); },Math.min(1800,G.stepMs*0.6)); }
+  }
+  const gDist=(a,b)=>Math.abs(a.i-b.i)+Math.abs(a.j-b.j);
+
+  function rotate(k,cw,byCpu){
+    if(!G||G.over||G.paused)return;
+    if(!allowed(k)){ speak(S('지금은 '+typeName(G.die)+'만 돌릴 수 있어요.','Only a '+typeName(G.die)+' can be turned now.')); return; }
+    const g=G.gates[k]; g.dir=(g.dir+(cw?1:3))&3; sfxCreak();
+    if(!byCpu)cursor=k;
+    nextTurn(false);
+  }
+  function cpuAct(){
+    const list=allowedList(), me=G.turn, opts=[];
+    for(const k of list)for(const cw of [true,false]){
+      const g=G.gates[k], keep=g.dir; g.dir=(g.dir+(cw?1:3))&3;
+      const dist=distFrom(G.gates,G.dog.c,G.dog.r);
+      const mine=dist[G.players[me].home.r*COLS+G.players[me].home.c];
+      let other=99; G.players.forEach((p,i)=>{ if(i!==me)other=Math.min(other,dist[p.home.r*COLS+p.home.c]); });
+      opts.push({k,cw,v:-mine+0.5*Math.min(other,12)+Math.random()*0.5}); g.dir=keep; }
+    opts.sort((a,b)=>b.v-a.v);
+    const pick=Math.random()<0.15?opts[(Math.random()*opts.length)|0]:opts[0];   // 가끔은 엉뚱하게
+    rotate(pick.k,pick.cw,true);
+  }
+
+  function tick(){
+    if(!G||G.over||G.paused)return;
+    if(G.hold>0){ G.hold--; if(G.hold===0){ placeDog(); render(); } schedule(); return; }
+    const dg=G.dog, gs=G.gates, L=(dg.d+3)&3, R=(dg.d+1)&3, B=(dg.d+2)&3;
+    const side=[L,R].filter(d=>canMove(gs,dg.c,dg.r,d));
+    let nd=-1;
+    if(canMove(gs,dg.c,dg.r,dg.d)) nd=(side.length&&Math.random()<0.2)?side[(Math.random()*side.length)|0]:dg.d;   // 갈림길에서는 가끔 옆길로
+    else if(side.length) nd=side[(Math.random()*side.length)|0];
+    else if(canMove(gs,dg.c,dg.r,B)) nd=B;
+    if(nd<0){ sfxStuck(dg.c,dg.r); }
+    else { dg.d=nd; dg.c+=DX[nd]; dg.r+=DY[nd]; sfxStep(dg.c,dg.r); }
+    dogOn=true;
+    const hi=G.players.findIndex(p=>p.home.c===dg.c&&p.home.r===dg.r);
+    if(hi>=0){ score(hi); return; }
+    G.stepsLeft--;
+    if(G.stepsLeft<=0) nextTurn(true); else render();
+    schedule();
+  }
+  function score(hi){
+    const p=G.players[hi]; p.score++; sfxBark();
+    if(p.score>=G.goal){ G.over=true; G.winner=hi; stopTimers(); pauseBtn.hidden=true; sfxWin();
+      setStatus(S('강아지가 '+pName(hi)+' 집에 왔어요. '+pName(hi)+'가 이겼어요! 새 게임을 누르면 다시 해요.','The puppy reached '+pName(hi)+"'s home. "+pName(hi)+' wins! Press New game to play again.'),'over');
+      render(); return; }
+    G.hold=1; G.stepsLeft=TURN_STEPS;                       // 한 박자 쉬고 강아지가 가운데에서 다시 나온다
+    setStatus(S('강아지가 '+pName(hi)+' 집에 왔어요. '+pName(hi)+' '+p.score+'점. 강아지가 가운데에서 다시 나와요.','The puppy reached '+pName(hi)+"'s home. "+pName(hi)+' has '+p.score+'. The puppy starts again from the middle.'),'play');
+    render(); schedule();
+  }
+  function togglePause(){
+    if(!G||G.over)return; G.paused=!G.paused; pauseBtn.setAttribute('aria-pressed',String(G.paused));
+    $('pauseLbl').textContent=G.paused?S('계속','Resume'):S('멈춤','Pause');
+    if(G.paused){ clearTimeout(tickTimer); clearTimeout(cpuTimer); dogOn=true; setStatus(S('멈췄어요. 판을 천천히 만져 보세요.','Paused. Take your time to feel the board.'),'pause'); render(); }
+    else { setStatus(S('다시 시작. '+pName(G.turn)+', '+typeName(G.die)+'.','Resumed. '+pName(G.turn)+', '+typeName(G.die)+'.'),'play'); schedule();
+      if(G.players[G.turn].type==='cpu'){ const tk=G.token; cpuTimer=setTimeout(()=>{ if(G&&G.token===tk&&!G.over&&!G.paused)cpuAct(); },1200); } }
+  }
+  function backToSetup(){ stopTimers(); G=null; boardEl.hidden=true; hud.hidden=true; pauseBtn.hidden=true; setupEl.hidden=false;
+    $('newLbl').textContent=S('시작','Start'); setStatus(S('인원과 골목을 고르고 시작을 누르세요.','Choose players and an alley, then press Start.'),'idle'); renderPad(); }
+
+  // ---------- 듣기 ----------
+  function sayDog(){ if(!G)return; const d=G.dog; speak(G.hold>0?S('강아지가 곧 가운데에서 다시 나와요.','The puppy is about to start again from the middle.'):S('강아지는 '+cellName(d.c,d.r)+', '+dirName(d.d)+'으로 가요.','Puppy at '+cellName(d.c,d.r)+', heading '+dirName(d.d)+'.')); }
+  function sayStatus(){ if(!G){ speak(statusText.textContent); return; }
+    const sc=G.players.map((p,i)=>pName(i)+' '+p.score).join(', ');
+    speak((G.over?S(pName(G.winner)+'가 이겼어요. ',pName(G.winner)+' won. '):S(pName(G.turn)+' 차례, '+typeName(G.die)+'. ',pName(G.turn)+"'s turn, "+typeName(G.die)+'. '))+S('점수 ','Score ')+sc+'.'); }
+  function sayGate(k){ const g=G.gates[k]; speak(S((k+1)+'번 '+typeName(g.type)+', '+dirName(g.dir),'Gate '+(k+1)+', '+typeName(g.type)+', '+dirName(g.dir))+(allowed(k)?'.':S(', 지금은 못 돌려요.',', cannot be turned now.'))); }
+  function tutorial(){ speak(S(
+    '멍멍 골목이에요. 길 잃은 강아지가 골목을 계속 돌아다녀요. 골목 모퉁이마다 문이 하나씩 있고, 문을 돌리면 길이 막히거나 열려요. 차례가 되면 주사위가 나무문, 철문, 밧줄 가운데 하나를 정해 줘요. 그 종류의 문 하나를 골라 돌리면 차례가 넘어가요. 강아지가 내 집에 들어오면 일 점이에요. 닷패드에서는 가는 선이 나무문, 굵은 선이 철문, 점선이 밧줄이고, 깜빡이는 네모가 강아지, 모서리의 빈 네모가 집이에요. 패닝 키로 문을 고르고 F1은 시계 방향, F2는 반시계 방향으로 돌려요. F3은 강아지 위치, F4는 차례와 점수예요. F1을 길게 누르면 잠깐 멈춰요.',
+    'Puppy Alley. A lost puppy keeps wandering the alleys. Every corner has a gate, and turning a gate opens or blocks a path. On your turn the die picks wooden gate, iron gate or rope. Choose one gate of that kind and turn it; then the turn passes. When the puppy walks into your home you score a point. On the DotPad a thin line is a wooden gate, a thick line is an iron gate and a dotted line is a rope; the blinking square is the puppy and the hollow squares in the corners are homes. Pan to choose a gate, F1 turns it clockwise and F2 counter-clockwise. F3 reads where the puppy is, F4 reads the turn and score. Hold F1 to pause.')); }
+
+  // ---------- 커서 ----------
+  function moveList(delta){ if(!human())return; const list=allowedList(); let p=list.indexOf(cursor); p=p<0?0:(p+delta+list.length)%list.length; setCursor(list[p]); }
+  function moveDir(dr,dc){ if(!G||G.over)return; const cur=G.gates[cursor]; let best=-1,bv=1e9;
+    for(const k of allowedList()){ const g=G.gates[k]; const a=(g.i-cur.i)*dc+(g.j-cur.j)*dr, b=Math.abs((g.i-cur.i)*dr)+Math.abs((g.j-cur.j)*dc); if(a<=0)continue; const v=a+b*2; if(v<bv){bv=v;best=k;} }
+    if(best>=0)setCursor(best); else sayGate(cursor); }
+  function setCursor(k){ cursor=k; render(); sayGate(k); try{ if(document.activeElement&&document.activeElement.classList.contains('gbtn'))gateBtn(k).focus(); }catch(e){} }
+  function act(cw){ if(!G||G.over)return; if(!human()){ speak(S('지금은 컴퓨터 차례예요.',"It is the computer's turn.")); return; } rotate(cursor,cw,false); }
+
+  // ---------- 화면 ----------
+  const NS='http://www.w3.org/2000/svg';
+  const el=(n,at)=>{ const e=document.createElementNS(NS,n); for(const k in at)e.setAttribute(k,at[k]); return e; };
+  const gateBtn=(k)=>gateBtnsEl.children[k];
+  function buildBoard(){
+    const gh=$('gHomes'), gg=$('gGrid'), ga=$('gGates'), gp=$('gPosts'); gh.textContent=gg.textContent=ga.textContent=gp.textContent=''; gateBtnsEl.textContent='';
+    for(let i=1;i<COLS;i++)gg.appendChild(el('line',{x1:i*100,y1:0,x2:i*100,y2:400}));
+    for(let j=1;j<ROWS;j++)gg.appendChild(el('line',{x1:0,y1:j*100,x2:600,y2:j*100}));
+    G.players.forEach((p,i)=>{ const x=p.home.c*100,y=p.home.r*100; const g=el('g',{});
+      g.appendChild(el('rect',{x:x+10,y:y+10,width:80,height:80,rx:12,fill:PCOL[i],'fill-opacity':.5,stroke:PCOL[i],'stroke-width':4}));
+      const ic=el('g',{transform:'translate('+(x+26)+','+(y+16)+') scale(2)',fill:'none',stroke:'#fff','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round'});
+      ['M5 12l-2 0l9 -9l9 9l-2 0','M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7','M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6'].forEach(d=>ic.appendChild(el('path',{d})));
+      g.appendChild(ic);
+      const t=el('text',{x:x+50,y:y+86,'text-anchor':'middle','font-size':20,'font-weight':800,fill:'#fff'}); t.textContent=pName(i); g.appendChild(t);
+      gh.appendChild(g); });
+    G.gates.forEach((g,k)=>{ ga.appendChild(el('line',{class:'gate-line '+g.type})); gp.appendChild(el('circle',{class:'post',cx:g.i*100,cy:g.j*100,r:11}));
+      const b=document.createElement('button'); b.type='button'; b.className='gbtn'; b.style.left=(g.i/6*100)+'%'; b.style.top=(g.j/4*100)+'%'; b.tabIndex=-1;
+      b.addEventListener('click',(ev)=>{ if(!G||G.over)return; ensureAudio(); if(!human()){ speak(S('지금은 컴퓨터 차례예요.',"It is the computer's turn.")); return; } rotate(k,!ev.shiftKey,false); });
+      b.addEventListener('focus',()=>{ if(G&&cursor!==k&&allowed(k)){ cursor=k; render(); } });
+      gateBtnsEl.appendChild(b); });
+  }
+  function render(){
+    if(!G){ return; }
+    const lines=$('gGates').children, posts=$('gPosts').children;
+    G.gates.forEach((g,k)=>{ const x=g.i*100,y=g.j*100, ln=lines[k];
+      ln.setAttribute('x1',x); ln.setAttribute('y1',y); ln.setAttribute('x2',x+DX[g.dir]*92); ln.setAttribute('y2',y+DY[g.dir]*92);
+      ln.classList.toggle('off',!allowed(k)&&!G.over);
+      posts[k].classList.toggle('sel',k===cursor&&human());
+      const b=gateBtn(k); b.tabIndex=k===cursor?0:-1; b.setAttribute('aria-disabled',String(!(allowed(k)&&human())));
+      b.setAttribute('aria-label',S((k+1)+'번 '+typeName(g.type)+', '+dirName(g.dir)+(allowed(k)?'':', 지금은 못 돌림'),'Gate '+(k+1)+', '+typeName(g.type)+', pointing '+dirName(g.dir)+(allowed(k)?'':', not available now'))); });
+    const dg=$('dog'); dg.style.display=G.hold>0?'none':''; dg.setAttribute('transform','translate('+(G.dog.c*100+50)+','+(G.dog.r*100+50)+') rotate('+(G.dog.d*90)+')');
+    // 점수판
+    hud.textContent='';
+    G.players.forEach((p,i)=>{ const li=document.createElement('li'); if(i===G.turn&&!G.over)li.className='turn';
+      li.innerHTML='<span class="sw" style="background:'+PCOL[i]+'" aria-hidden="true"></span><span>'+pName(i)+' '+(p.type==='cpu'?S('컴퓨터','CPU'):S('사람','Human'))+'</span><b>'+p.score+'/'+G.goal+'</b>'+(i===G.turn&&!G.over?'<span class="sr">'+S(', 지금 차례',', current turn')+'</span>':'');
+      hud.appendChild(li); });
+    if(!G.over){ const li=document.createElement('li'); li.className='die'; li.dataset.type=G.die; li.innerHTML='<span class="gate" aria-hidden="true"></span><span>'+S('이번 문: ','Turn: ')+typeName(G.die)+'</span>'; hud.appendChild(li); }
+    renderPad();
+  }
+
+  // ---------- 닷패드 ----------
+  const br=(...c)=>c.map(x=>x===' '?0:[...x].reduce((b,d)=>b|(1<<(d-1)),0));
+  const AZ={a:'1',b:'12',c:'14',d:'145',e:'15',f:'124',g:'1245',h:'125',i:'24',j:'245',k:'13',l:'123',m:'134',n:'1345',o:'135',p:'1234',q:'12345',r:'1235',s:'234',t:'2345',u:'136',v:'1236',w:'2456',x:'1346',y:'13456',z:'1356',' ':' '};
+  const en=(t)=>br(...[...t].map(ch=>AZ[ch]));
+  const numB=(n)=>br('3456').concat(en([...String(n)].map(d=>'jabcdefghi'[+d]).join('')));
+  const BR=LANG==='en'?{wood:en('wood'),iron:en('iron'),rope:en('rope'),any:en('any'),win:en('win'),wait:en('paused')}:{
+    wood:br('14','15','134'),            // 나무 ⠉⠑⠍
+    iron:br('56','234','2'),             // 철  ⠰⠎⠂
+    rope:br('46','134','2'),             // 줄  ⠨⠍⠂ (밧줄)
+    any:br('126','15','134'),            // 아무 ⠣⠑⠍
+    win:br('135','4','135','26'),        // 이김 ⠕⠈⠕⠢
+    wait:br('15','234','26','56','134','26'), // 멈춤 ⠑⠎⠢⠰⠍⠢
+  };
+  // 점자 줄(20칸): 차례 번호 · 돌릴 문 종류 · 점수들   예) ⠼⠁ ⠰⠎⠂ ⠼⠃ ⠼⠚
+  function lineBytes(){ if(!G)return []; const a=[];
+    if(G.over)a.push(...numB(G.winner+1),0,...BR.win); else if(G.paused)a.push(...BR.wait); else a.push(...numB(G.turn+1),0,...BR[G.die]);
+    for(const p of G.players){ a.push(0,...numB(p.score)); } return a; }
+  const toHex=(c)=>{const a=c.slice(0,20);while(a.length<20)a.push(0);return a.map(b=>(b<16?'0':'')+b.toString(16)).join('');};
+  function buildFrame(){
+    const g=Array.from({length:M},()=>new Uint8Array(N)); const set=(x,y)=>{ if(x>=0&&x<N&&y>=0&&y<M)g[y][x]=1; };
+    if(!G)return g;
+    for(let x=0;x<N;x++){set(x,0);set(x,M-1);} for(let y=0;y<M;y++){set(0,y);set(N-1,y);}       // 바깥 담
+    G.gates.forEach((gt,k)=>{ const px=XS[gt.i],py=YS[gt.j], ex=XS[gt.i+DX[gt.dir]], ey=YS[gt.j+DY[gt.dir]];
+      const len=Math.abs(ex-px)+Math.abs(ey-py), sx=Math.sign(ex-px), sy=Math.sign(ey-py);
+      for(let t=0;t<len;t++){ const x=px+sx*t,y=py+sy*t;
+        if(gt.type==='rope'){ if(t%2===0)set(x,y); }                                               // 밧줄: 점선
+        else { set(x,y); if(gt.type==='iron'&&t>0){ if(sx)set(x,y+1); else set(x+1,y); } }           // 철문: 굵은 선
+      }
+      set(px,py);
+      if(k===cursor&&human()&&!G.paused){ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)set(px+dx,py+dy); }   // 고른 문: 모퉁이가 굵은 네모
+    });
+    const mid=(a,b)=>((a+b)/2)|0;
+    G.players.forEach(p=>{ const cx=mid(XS[p.home.c],XS[p.home.c+1]), cy=mid(YS[p.home.r],YS[p.home.r+1]);                 // 집: 빈 네모
+      for(let d=-3;d<=3;d++){ set(cx+d,cy-3);set(cx+d,cy+3);set(cx-3,cy+d);set(cx+3,cy+d); } });
+    if(G.hold<=0&&dogOn){ const cx=mid(XS[G.dog.c],XS[G.dog.c+1]), cy=mid(YS[G.dog.r],YS[G.dog.r+1]);                      // 강아지: 깜빡이는 꽉 찬 네모
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(cx+dx,cy+dy); }
+    return g;
+  }
+  const EA=[[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3]];
+  function encodeFrame(g){let h='';for(let s=0;s<10;s++)for(let n=0;n<30;n++){let b=0;
+    for(let m=0;m<8;m++){const u=EA[m][0],p=EA[m][1];if(g[s*4+p][n*2+u])b|=(1<<m);}h+=(b<16?'0':'')+b.toString(16);}return h;}
+  // 모나크(96×40, 글자 줄 없음): 왼쪽에 판, 오른쪽 정보 칸에 차례·문 종류와 사람마다 점수
+  function monarchFrame(){ const lines=[]; if(G){ lines.push(G.over?numB(G.winner+1).concat([0],BR.win):G.paused?BR.wait:numB(G.turn+1).concat([0],BR[G.die]),[]);
+      G.players.forEach((p,i)=>lines.push(numB(i+1).concat([0,0],numB(p.score)))); }
+    return dtMod.monarchPanel(buildFrame(),lines); }
+  let lastSent='';
+  function renderPad(){ if(pinwrap.classList.contains('show')) drawPin();
+    if(!dpConnected||!sdk)return;
+    try{ const f=buildFrame(), gh=encodeFrame(f), th=toHex(lineBytes());
+      if(gh+th===lastSent)return; lastSent=gh+th;
+      if(sdk.isDotTunes&&sdk.hasMonarch){ sdk.show(gh,th,monarchFrame); return; }
+      sdk.displayGraphicData(gh); sdk.displayTextData(th);
+    }catch(e){} }
+  function drawPin(){ if(!pinwrap.classList.contains('show'))return;
+    const W=pin.clientWidth||180,gap=W/N,cssH=gap*M,dpr=window.devicePixelRatio||1, frame=buildFrame();
+    pin.style.height=cssH+'px';pin.width=Math.round(W*dpr);pin.height=Math.round(cssH*dpr);pctx.setTransform(dpr,0,0,dpr,0,0);pctx.clearRect(0,0,W,cssH);
+    const rOn=gap*0.36,rOff=gap*0.12;
+    for(let y=0;y<M;y++)for(let x=0;x<N;x++){ pctx.fillStyle=frame[y][x]?'#211d16':'#d9d3c6'; pctx.beginPath(); pctx.arc(x*gap+gap/2,y*gap+gap/2,frame[y][x]?rOn:rOff,0,6.2832); pctx.fill(); } }
+
+  function handleDotPadKey(keyCode,device,detail){ if(!KeyCodes)return;
+    const mk=dtMod&&dtMod.monarchKey?dtMod.monarchKey(device,keyCode,detail,KeyCodes):{keyCode,dir:null}; keyCode=mk.keyCode; if(!keyCode)return;
+    if(keyCode==='MonarchSpace')keyCode=KeyCodes.KeyFunction1;                 // 모나크 스페이스 = 시계 방향으로 돌리기
+    ensureAudio();
+    if(!G){ if(keyCode===KeyCodes.KeyFunction1||keyCode===KeyCodes.LPF1)startGame(); else if(keyCode===KeyCodes.PanningAll)tutorial(); return; }
+    if(G.over){ if(keyCode===KeyCodes.KeyFunction1||keyCode===KeyCodes.LPF1)startGame(); else if(keyCode===KeyCodes.KeyFunction4)sayStatus(); return; }
+    const K=KeyCodes;
+    if(keyCode===K.LPF1){ togglePause(); return; }                               // F1 길게(모나크: 긴 막대 +) = 멈춤/계속
+    if(keyCode===K.KeyFunction3){ sayDog(); return; }
+    if(keyCode===K.KeyFunction4){ sayStatus(); return; }
+    if(keyCode===K.PanningAll){ tutorial(); return; }
+    if(mk.dir){ if(human())moveDir(mk.dir[0],mk.dir[1]); return; }               // 모나크 십자 키: 그 방향의 문으로
+    if(keyCode===K.PanningLeft){ if(human())moveList(-1); return; }
+    if(keyCode===K.PanningRight){ if(human())moveList(1); return; }
+    if(keyCode===K.KeyFunction1){ act(true); return; }
+    if(keyCode===K.KeyFunction2){ act(false); return; }
+  }
+  // 모나크 두드림: 가장 가까운(돌릴 수 있는) 문으로 커서만 옮긴다 — 돌리는 것은 키로
+  function onTap(t){ if(!t||!G||G.over||!human()||t.x>59)return; let best=-1,bv=1e9;
+    for(const k of allowedList()){ const g=G.gates[k], d=Math.abs(XS[g.i]-t.x)+Math.abs(YS[g.j]-t.y); if(d<bv){bv=d;best=k;} }
+    if(best>=0)setCursor(best); }
+
+  async function loadSDK(){ try{ const m=await import('./dotpad-sdk/DotPadSDK-3.0.0.js');
+    KeyCodes=m.KeyCodes;DataCodes=m.DataCodes;directSdk=new m.DotPadSDK();sdk=directSdk;scanner=new m.DotPadScanner();
+    padMsg=(device,code)=>{ if(code===DataCodes.Connected){dpConnected=true;setDpUI(true);lastSent='';
+        setTimeout(()=>{try{sdk.displayAllDown();setTimeout(()=>{lastSent='';renderPad();},300);}catch(e){}},200);}
+      else if(code===DataCodes.Disconnected){dpConnected=false;setDpUI(false);}};
+    padKey=(device,keyCode,detail)=>handleDotPadKey(keyCode,device,detail);
+    sdk.setCallBack(padMsg,padKey);
+    // Dot Tunes(닷패드를 대신 잡아 주는 Windows 앱)가 있으면 연결 단추 없이 그쪽으로 쓴다
+    dtMod=await import('./dotpad-sdk/dot-tunes-link.js').catch(()=>null);
+    if(dtMod)useDotTunes(); return true;}catch(e){return false;} }
+  async function useDotTunes(){ // 직접 연결과 섞지 않는다
+    if(!dtMod||(sdk&&sdk.isDotTunes)||(directSdk&&directSdk.getConnectedDevices().length))return false;
+    const a=await dtMod.openDotTunesSdk({DataCodes});if(!a)return false;
+    if(directSdk.getConnectedDevices().length){a.close();return false;}
+    sdk=a;sdk.setCallBack(padMsg,padKey);
+    { const x=sdk.onDevices(()=>{ lastSent=''; renderPad(); }), y=sdk.onTap(onTap); offDt=()=>{x();y();}; }
+    if(!sdk.connected)setDpUI(false);
+    return true;}
+  function setDpUI(on){ dpBtn.dataset.on=on?'1':'0'; $('dpLbl').textContent=on?S('닷패드 연결됨','DotPad connected'):(sdk&&sdk.isDotTunes?S('닷패드 기다리는 중','Waiting for DotPad'):S('닷패드 연결','Connect DotPad'));
+    if(!on&&sdk&&sdk.isDotTunes)speak(S('Dot Tunes에서 닷패드를 기다리는 중이에요.','Waiting for DotPad in Dot Tunes.'));
+    if(on)speak(S('닷패드가 연결됐어요.','DotPad connected.')); }
+  async function connectDotPad(){
+    if(sdk&&sdk.isDotTunes){
+      if(dpConnected){setStatus(S('Dot Tunes로 닷패드가 연결되어 있어요.','DotPad is connected via Dot Tunes.'),'',true);return;}
+      if(await sdk.status()!=='gone'){setStatus(S('닷패드를 기다리는 중이에요. Dot Tunes에서 닷패드를 연결해 주세요.','Waiting for DotPad. Please connect it in Dot Tunes.'),'',true);return;}
+      if(offDt){offDt();offDt=null;} sdk.close();sdk=directSdk;setDpUI(false);}
+    if(await useDotTunes())return;
+    if(!navigator.bluetooth){ setStatus(S('이 브라우저는 블루투스를 지원하지 않아요. 크롬이나 엣지에서 열어 주세요.','This browser does not support Bluetooth. Please use Chrome or Edge.'),'',true); return; }
+    if(!sdk){ loadSDK(); setStatus(S('닷패드 준비 중이에요. 잠시 후 한 번 더 눌러 주세요.','Preparing DotPad. Please tap once more in a moment.'),'',true); return; }
+    try{ let dev=null;
+      try{ dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'DotPad'},{namePrefix:'KM2-'},{namePrefix:'KM3-'},{namePrefix:'DPK'},{namePrefix:'DMI'}],optionalServices:[scanner.DOTPAD_SERVICE]}); }
+      catch(e){ if(e.name==='NotFoundError'){ dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[scanner.DOTPAD_SERVICE]}); } else throw e; }
+      if(dev){ setStatus(S('닷패드에 연결 중…','Connecting to DotPad…'),'',false); await directSdk.connectBleDevice(dev); }
+    }catch(e){ if(e.name==='SecurityError'){setStatus(S('한 번 더 눌러 주세요.','Please tap once more.'),'',true);return;} if(e.name!=='NotFoundError') setStatus(S('닷패드 연결 실패: ','DotPad connection failed: ')+(e.message||e.name),'',false); }
+  }
+
+  // ---------- 설정 화면 ----------
+  function buildSetup(){
+    const pc=$('playersCfg'); pc.textContent='';
+    for(let i=0;i<4;i++){ const lb=document.createElement('label'); lb.id='prow'+i;
+      lb.innerHTML='<span class="sw" style="background:'+PCOL[i]+'" aria-hidden="true"></span><span>'+pName(i)+'</span><span class="sr"> '+S(homeName(i)+' 집',homeName(i)+' home')+'</span>'+
+        '<select id="ptype'+i+'"><option value="human">'+S('사람','Human')+'</option><option value="cpu">'+S('컴퓨터','Computer')+'</option></select>';
+      pc.appendChild(lb); $('ptype'+i).value=i===0?'human':'cpu'; }
+    const sm=$('segMap'); sm.textContent='';
+    MAPS.forEach((m,i)=>{ const lb=document.createElement('label'); lb.innerHTML='<input type="radio" name="map" value="'+i+'"'+(i===0?' checked':'')+'><span>'+(i+1)+'. '+m[LANG]+'</span>'; sm.appendChild(lb); });
+    const sync=()=>{ const n=+document.querySelector('input[name="count"]:checked').value; for(let i=0;i<4;i++)$('prow'+i).hidden=i>=n; };
+    document.querySelectorAll('input[name="count"]').forEach(r=>r.addEventListener('change',sync)); sync();
+    setupEl.addEventListener('submit',(e)=>{ e.preventDefault(); startGame(); });
+  }
+
+  // ---------- 입력 ----------
+  document.addEventListener('keydown',(ev)=>{ const k=ev.key, tag=(ev.target&&ev.target.tagName)||'';
+    if(ev.ctrlKey||ev.metaKey||ev.altKey)return;
+    if(k==='h'||k==='H'||k==='?'){ if(tag!=='SELECT'){ ensureAudio(); tutorial(); ev.preventDefault(); } return; }
+    if(!G){ return; }                                   // 설정 화면: 폼의 기본 조작에 맡긴다
+    if(tag==='SELECT'||tag==='INPUT')return;
+    const onBtn=tag==='BUTTON'&&!ev.target.classList.contains('gbtn');
+    if(k==='ArrowLeft'){moveDir(0,-1);ev.preventDefault();return;}
+    if(k==='ArrowRight'){moveDir(0,1);ev.preventDefault();return;}
+    if(k==='ArrowUp'){moveDir(-1,0);ev.preventDefault();return;}
+    if(k==='ArrowDown'){moveDir(1,0);ev.preventDefault();return;}
+    if((k==='Enter'||k===' ')&&!onBtn){ ensureAudio(); act(!ev.shiftKey); ev.preventDefault(); return; }
+    if(k==='x'||k==='X'){ act(true); ev.preventDefault(); return; }
+    if(k==='z'||k==='Z'){ act(false); ev.preventDefault(); return; }
+    if(k==='d'||k==='D'){ sayDog(); ev.preventDefault(); return; }
+    if(k==='s'||k==='S'){ sayStatus(); ev.preventDefault(); return; }
+    if(k==='p'||k==='P'){ togglePause(); ev.preventDefault(); return; }
+  });
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden&&G&&!G.over&&!G.paused)togglePause(); });   // 창을 떠나면 멈춘다
+
+  const SVG_VOL='<svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/></svg>';
+  const SVG_VOL_OFF='<svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 8a5 5 0 0 1 1.912 4.934m-1.377 2.602a5 5 0 0 1 -.535 .464"/><path d="M17.7 5a9 9 0 0 1 2.362 11.086m-1.676 2.299a9 9 0 0 1 -.686 .615"/><path d="M9.069 5.054l.431 -.554a.8 .8 0 0 1 1.5 .5v2m0 4v8a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l1.294 -1.664"/><path d="M3 3l18 18"/></svg>';
+  soundBtn.innerHTML=SVG_VOL;
+  soundBtn.addEventListener('click',()=>{ soundOn=!soundOn; soundBtn.setAttribute('aria-pressed',String(soundOn));
+    soundBtn.innerHTML=soundOn?SVG_VOL:SVG_VOL_OFF; soundBtn.setAttribute('aria-label',soundOn?S('소리 켜짐, 누르면 끔','Sound on, press to mute'):S('소리 꺼짐, 누르면 켬','Sound off, press to unmute'));
+    if(soundOn){ ensureAudio(); speak(S('소리를 켰어요.','Sound on.')); } else if(window.TW_TTS)TW_TTS.stop(); });
+  newBtn.addEventListener('click',()=>{ if(G)backToSetup(); else startGame(); });
+  $('read').addEventListener('click',()=>{ ensureAudio(); sayStatus(); });
+  $('help').addEventListener('click',()=>{ ensureAudio(); tutorial(); });
+  pauseBtn.addEventListener('click',togglePause);
+  dpBtn.addEventListener('click',connectDotPad);
+  pinToggle.addEventListener('click',()=>{const on=pinwrap.classList.toggle('show');pinToggle.setAttribute('aria-pressed',String(on));if(on)drawPin();});
+  window.addEventListener('resize',()=>{clearTimeout(window.__rz);window.__rz=setTimeout(drawPin,150);});
+  // 그림(assets/)은 다 받아진 뒤에만 건다 — 없으면 바닥은 단색, 강아지는 그려 둔 모양을 쓴다
+  [['groundImg','./assets/ground.webp'],['dogImg','./assets/puppy.webp']].forEach(([id,src])=>{ const im=new Image();
+    im.onload=()=>{ $(id).setAttribute('href',src); if(id==='dogImg')[...$('dog').children].forEach(c=>{ if(c.id!=='dogImg')c.style.display='none'; }); };
+    im.src=src; });
+  window.getDotpadFrame=()=>encodeFrame(buildFrame());
+  if(params.get('test')==='1') window.__puppy={get G(){return G;},tick,rotate,get cursor(){return cursor;},canMove,distFrom};
+
+  if(LANG==='en'){ document.documentElement.lang='en'; document.title='DOT PUPPY ALLEY'; $('title').textContent='Dot Puppy Alley';
+    $('setupTitle').textContent='Bring the lost puppy home';
+    $('setupLead').textContent='The puppy keeps wandering the alleys. On your turn, turn one gate of the kind the die shows to change the path, and lead the puppy to your home.';
+    $('lgCount').textContent='Players'; $('lgWho').textContent='Who plays'; $('lgMap').textContent='Starting alley';
+    document.querySelectorAll('#segCount span').forEach((s,i)=>s.textContent=(i+2)+' players');
+    $('lbSpeed').textContent='Puppy speed'; $('lbGoal').textContent='Homecomings to win';
+    [['4000','Slow (4 s a step)'],['3000','Normal (3 s a step)'],['2000','Fast (2 s a step)']].forEach((o,i)=>$('speed').options[i].text=o[1]);
+    $('goal').options[0].text='3'; $('goal').options[1].text='5';
+    $('newLbl').textContent='Start'; $('readLbl').textContent='Status'; $('helpLbl').textContent='How to play'; $('pauseLbl').textContent='Pause'; $('dpLbl').textContent='Connect DotPad';
+    hud.setAttribute('aria-label','Score and turn'); gateBtnsEl.setAttribute('aria-label','15 alley gates. Arrow keys choose, Enter turns clockwise, Z counter-clockwise.');
+    $('howtoText').textContent='Arrows choose a gate · Enter clockwise · Z counter-clockwise · D puppy · S status · P pause · H how to play';
+    statusText.textContent='Choose players and an alley, then press Start.'; }
+  buildSetup(); loadSDK();
+  if(params.get('preview')==='1'){ pinwrap.classList.add('show'); pinToggle.setAttribute('aria-pressed','true'); drawPin(); }
+  document.body.addEventListener('pointerdown',function once(){ ensureAudio(); try{speechSynthesis.resume();}catch(e){} },{once:true});
+})();
+</script>
+</body>
+</html>
