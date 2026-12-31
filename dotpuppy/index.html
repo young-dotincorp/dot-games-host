@@ -275,18 +275,28 @@
     const cfg=readSetup();
     G={players:cfg.players,gates:makeGates(cfg.map),map:cfg.map,stepMs:cfg.stepMs,goal:cfg.goal,turn:-1,die:'any',stepsLeft:TURN_STEPS,
        dog:{c:2,r:1,d:1},hold:0,over:false,paused:false,winner:-1,token:0};
-    placeDog();
+    placeDog(); assignPads();
     setupEl.hidden=true; boardEl.hidden=false; hud.hidden=false; pauseBtn.hidden=false;
     $('newLbl').textContent=S('새 게임','New game');
     buildBoard();
     const homes=G.players.map((p,i)=>S(pName(i)+' 집은 '+homeName(i),pName(i)+' home is '+homeName(i))).join(', ');
-    const intro=S(MAPS[G.map].ko+'. '+homes+'. ',MAPS[G.map][LANG]+'. '+homes+'. ');
+    let pads=''; if(G.padOf){ const devs=sdk.devices; pads=Object.keys(G.padOf).map(a=>{ const d=devs.find(x=>x.address===a); return S(pName(G.padOf[a])+' 닷패드는 '+(d.alias||d.name),pName(G.padOf[a])+' uses '+(d.alias||d.name)); }).join(', ')+'. '; }
+    const intro=S(MAPS[G.map].ko+'. '+homes+'. ',MAPS[G.map][LANG]+'. '+homes+'. ')+pads;
     nextTurn(false,intro);
     if(firstGame){ firstGame=false; }
     blinkTimer=setInterval(()=>{ if(!G||G.over||G.paused)return; dogOn=!dogOn; renderPad(); },700);
     schedule();
     try{ gateBtn(cursor).focus(); }catch(e){}
   }
+  // 내 집 구분: 닷패드에서 «내 집»만 꽉 찬 네모로, 다른 집은 빈 네모로 그린다.
+  //  - Dot Tunes 에 닷패드가 사람 수만큼(2대 이상) 있으면 목록 순서대로 사람마다 한 대씩 맡는다 → 각자 닷패드에 자기 집이 꽉 찬 네모.
+  //    그 닷패드의 고르기·돌리기 키는 자기 차례에만 받는다.
+  //  - 닷패드를 같이 쓰면(한 대, 또는 직접 연결) 지금 차례인 사람의 집이 꽉 찬 네모.
+  function assignPads(){ G.padOf=null; if(!sdk||!sdk.isDotTunes)return;
+    const devs=sdk.devices, hs=G.players.map((p,i)=>p.type==='human'?i:-1).filter(i=>i>=0);
+    if(hs.length<2||devs.length<hs.length)return; G.padOf={}; hs.forEach((pi,k)=>{ G.padOf[devs[k].address]=pi; }); }
+  const ownerOf=(device)=>(G&&G.padOf&&device&&device.address in G.padOf)?G.padOf[device.address]:-1;
+  function notYours(device){ const o=ownerOf(device); if(o>=0&&o!==G.turn){ tone(220,180,0.12,'square',0,0.12); return true; } return false; }
   function placeDog(){ const cs=[[2,1],[3,1],[2,2],[3,2]], p=cs[(Math.random()*4)|0]; G.dog={c:p[0],r:p[1],d:(Math.random()*4)|0}; }
   function stopTimers(){ clearTimeout(tickTimer); clearInterval(blinkTimer); clearTimeout(cpuTimer); tickTimer=blinkTimer=cpuTimer=0; }
   function schedule(){ clearTimeout(tickTimer); if(G&&!G.over&&!G.paused)tickTimer=setTimeout(tick,G.stepMs); }
@@ -369,8 +379,8 @@
     speak((G.over?S(pName(G.winner)+'가 이겼어요. ',pName(G.winner)+' won. '):S(pName(G.turn)+' 차례. ',pName(G.turn)+"'s turn. "))+S('점수 ','Score ')+sc+'.'); }
   function sayGate(k){ const g=G.gates[k]; speak(S((k+1)+'번 문, '+dirName(g.dir)+'.','Gate '+(k+1)+', '+dirName(g.dir)+'.')); }
   function tutorial(){ speak(S(
-    '멍멍 골목이에요. 길 잃은 강아지가 골목을 계속 돌아다녀요. 골목 모퉁이마다 문이 하나씩 있고, 문을 돌리면 길이 막히거나 열려요. 내 차례에 문 하나를 골라 돌리면 차례가 넘어가요. 강아지가 내 집에 들어오면 일 점이에요. 닷패드에서는 선이 문이고, 깜빡이는 네모가 강아지, 모서리의 빈 네모가 집이에요. 패닝 키로 문을 고르고 F1은 시계 방향, F2는 반시계 방향으로 돌려요. F3은 강아지 위치, F4는 차례와 점수예요. F1을 길게 누르면 잠깐 멈춰요.',
-    'Puppy Alley. A lost puppy keeps wandering the alleys. Every corner has a gate, and turning a gate opens or blocks a path. On your turn choose one gate and turn it; then the turn passes. When the puppy walks into your home you score a point. On the DotPad the lines are gates, the blinking square is the puppy and the hollow squares in the corners are homes. Pan to choose a gate, F1 turns it clockwise and F2 counter-clockwise. F3 reads where the puppy is, F4 reads the turn and score. Hold F1 to pause.')); }
+    '멍멍 골목이에요. 길 잃은 강아지가 골목을 계속 돌아다녀요. 골목 모퉁이마다 문이 하나씩 있고, 문을 돌리면 길이 막히거나 열려요. 내 차례에 문 하나를 골라 돌리면 차례가 넘어가요. 강아지가 내 집에 들어오면 일 점이에요. 닷패드에서는 선이 문이고, 깜빡이는 네모가 강아지예요. 모서리의 네모가 집인데, 꽉 찬 네모가 내 집이고 빈 네모는 다른 사람 집이에요. 닷패드를 같이 쓸 때는 지금 차례인 사람의 집이 꽉 찬 네모예요. 패닝 키로 문을 고르고 F1은 시계 방향, F2는 반시계 방향으로 돌려요. F3은 강아지 위치, F4는 차례와 점수예요. F1을 길게 누르면 잠깐 멈춰요.',
+    'Puppy Alley. A lost puppy keeps wandering the alleys. Every corner has a gate, and turning a gate opens or blocks a path. On your turn choose one gate and turn it; then the turn passes. When the puppy walks into your home you score a point. On the DotPad the lines are gates and the blinking square is the puppy. The squares in the corners are homes: the filled one is yours and hollow ones belong to others. When a DotPad is shared, the filled home belongs to the player whose turn it is. Pan to choose a gate, F1 turns it clockwise and F2 counter-clockwise. F3 reads where the puppy is, F4 reads the turn and score. Hold F1 to pause.')); }
 
   // ---------- 커서 ----------
   function moveList(delta){ if(!human())return; const list=allowedList(); let p=list.indexOf(cursor); p=p<0?0:(p+delta+list.length)%list.length; setCursor(list[p]); }
@@ -438,9 +448,9 @@
     if(G.over)a.push(...numB(G.winner+1),0,...BR.win); else if(G.paused)a.push(...BR.wait); else a.push(...numB(G.turn+1),0);
     for(const p of G.players){ a.push(0,...numB(p.score)); } return a; }
   const toHex=(c)=>{const a=c.slice(0,20);while(a.length<20)a.push(0);return a.map(b=>(b<16?'0':'')+b.toString(16)).join('');};
-  function buildFrame(){
+  function buildFrame(me){   // me: 집을 꽉 찬 네모로 그릴 사람(안 주면 지금 차례인 사람)
     const g=Array.from({length:M},()=>new Uint8Array(N)); const set=(x,y)=>{ if(x>=0&&x<N&&y>=0&&y<M)g[y][x]=1; };
-    if(!G)return g;
+    if(!G)return g; if(me==null)me=G.over?G.winner:G.turn;
     for(let x=0;x<N;x++){set(x,0);set(x,M-1);} for(let y=0;y<M;y++){set(0,y);set(N-1,y);}       // 바깥 담
     G.gates.forEach((gt,k)=>{ const px=XS[gt.i],py=YS[gt.j], ex=XS[gt.i+DX[gt.dir]], ey=YS[gt.j+DY[gt.dir]];
       const len=Math.abs(ex-px)+Math.abs(ey-py), sx=Math.sign(ex-px), sy=Math.sign(ey-py);
@@ -452,8 +462,9 @@
       if(k===cursor&&human()&&!G.paused){ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)set(px+dx,py+dy); }   // 고른 문: 모퉁이가 굵은 네모
     });
     const mid=(a,b)=>((a+b)/2)|0;
-    G.players.forEach(p=>{ const cx=mid(XS[p.home.c],XS[p.home.c+1]), cy=mid(YS[p.home.r],YS[p.home.r+1]);                 // 집: 빈 네모
-      for(let d=-3;d<=3;d++){ set(cx+d,cy-3);set(cx+d,cy+3);set(cx-3,cy+d);set(cx+3,cy+d); } });
+    G.players.forEach((p,i)=>{ const cx=mid(XS[p.home.c],XS[p.home.c+1]), cy=mid(YS[p.home.r],YS[p.home.r+1]);             // 집: 빈 네모, 내 집만 꽉 찬 네모
+      for(let d=-3;d<=3;d++){ set(cx+d,cy-3);set(cx+d,cy+3);set(cx-3,cy+d);set(cx+3,cy+d); }
+      if(i===me)for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(cx+dx,cy+dy); });
     if(G.hold<=0&&dogOn){ const cx=mid(XS[G.dog.c],XS[G.dog.c+1]), cy=mid(YS[G.dog.r],YS[G.dog.r+1]);                      // 강아지: 깜빡이는 꽉 찬 네모
       for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(cx+dx,cy+dy); }
     return g;
@@ -462,15 +473,21 @@
   function encodeFrame(g){let h='';for(let s=0;s<10;s++)for(let n=0;n<30;n++){let b=0;
     for(let m=0;m<8;m++){const u=EA[m][0],p=EA[m][1];if(g[s*4+p][n*2+u])b|=(1<<m);}h+=(b<16?'0':'')+b.toString(16);}return h;}
   // 모나크(96×40, 글자 줄 없음): 왼쪽에 판, 오른쪽 정보 칸에 차례·문 종류와 사람마다 점수
-  function monarchFrame(){ const lines=[]; if(G){ lines.push(G.over?numB(G.winner+1).concat([0],BR.win):G.paused?BR.wait:numB(G.turn+1).concat(BR.turn),[]);
+  function monarchFrame(me){ const lines=[]; if(G){ lines.push(G.over?numB(G.winner+1).concat([0],BR.win):G.paused?BR.wait:numB(G.turn+1).concat(BR.turn),[]);
       G.players.forEach((p,i)=>lines.push(numB(i+1).concat([0,0],numB(p.score)))); }
-    return dtMod.monarchPanel(buildFrame(),lines); }
+    return dtMod.monarchPanel(buildFrame(me),lines); }
   let lastSent='';
   function renderPad(){ if(pinwrap.classList.contains('show')) drawPin();
     if(!dpConnected||!sdk)return;
-    try{ const f=buildFrame(), gh=encodeFrame(f), th=toHex(lineBytes());
+    try{ const th=toHex(lineBytes());
+      if(G&&G.padOf){   // 사람마다 닷패드 한 대: 닷패드마다 자기 집을 꽉 찬 네모로
+        const devs=sdk.devices, hexes=devs.map(d=>encodeFrame(buildFrame(ownerOf(d)>=0?ownerOf(d):undefined))), key=devs.map((d,i)=>d.address+hexes[i]).join('|')+th;
+        if(key===lastSent)return; lastSent=key;
+        devs.forEach((d,i)=>{ if(sdk.isMonarch(d))sdk.sendTo(d.address,monarchFrame(ownerOf(d)>=0?ownerOf(d):undefined),null); else sdk.sendTo(d.address,hexes[i],th); });
+        return; }
+      const f=buildFrame(), gh=encodeFrame(f);
       if(gh+th===lastSent)return; lastSent=gh+th;
-      if(sdk.isDotTunes&&sdk.hasMonarch){ sdk.show(gh,th,monarchFrame); return; }
+      if(sdk.isDotTunes&&sdk.hasMonarch){ sdk.show(gh,th,()=>monarchFrame()); return; }
       sdk.displayGraphicData(gh); sdk.displayTextData(th);
     }catch(e){} }
   function drawPin(){ if(!pinwrap.classList.contains('show'))return;
@@ -490,6 +507,7 @@
     if(keyCode===K.KeyFunction3){ sayDog(); return; }
     if(keyCode===K.KeyFunction4){ sayStatus(); return; }
     if(keyCode===K.PanningAll){ tutorial(); return; }
+    if(notYours(device))return;                                                  // 자기 닷패드가 있는 대결: 고르기·돌리기는 자기 차례에만
     if(mk.dir){ if(human())moveDir(mk.dir[0],mk.dir[1]); return; }               // 모나크 십자 키: 그 방향의 문으로
     if(keyCode===K.PanningLeft){ if(human())moveList(-1); return; }
     if(keyCode===K.PanningRight){ if(human())moveList(1); return; }
@@ -497,7 +515,7 @@
     if(keyCode===K.KeyFunction2){ act(false); return; }
   }
   // 모나크 두드림: 가장 가까운(돌릴 수 있는) 문으로 커서만 옮긴다 — 돌리는 것은 키로
-  function onTap(t){ if(!t||!G||G.over||!human()||t.x>59)return; let best=-1,bv=1e9;
+  function onTap(t){ if(!t||!G||G.over||!human()||t.x>59||notYours(t))return; let best=-1,bv=1e9;
     for(const k of allowedList()){ const g=G.gates[k], d=Math.abs(XS[g.i]-t.x)+Math.abs(YS[g.j]-t.y); if(d<bv){bv=d;best=k;} }
     if(best>=0)setCursor(best); }
 
